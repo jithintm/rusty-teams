@@ -46,8 +46,9 @@ elif [ -n "$binaryName" ]; then
 fi
 
 # TEAMS_RELEASE_TAG enables the in-app update checker. Use the caller-supplied
-# value, or derive a tag from the crate version + today's date as a fallback.
-releaseTag="${TEAMS_RELEASE_TAG:-v${version}-$(date +%Y%m%d)}"
+# value, or derive a tag from the crate version + date+time so multiple builds
+# on the same day each get a unique, correctly-ordered tag (YYYYMMDD.HHMM).
+releaseTag="${TEAMS_RELEASE_TAG:-v${version}-$(date +%Y%m%d.%H%M)}"
 (cd "$crateDir" && TEAMS_RELEASE_TAG="$releaseTag" cargo "${buildArguments[@]}" --target "$target")
 
 sliceDirectory="$CARGO_TARGET_DIR/$target/$slicePathInTarget"
