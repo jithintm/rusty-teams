@@ -815,7 +815,7 @@ impl ConversationView {
                 .collect()
         };
         if in_feed {
-            place_local_rows(&mut rows, local);
+            place_local_rows(&mut rows, local, context.oldest_first);
         } else {
             rows.extend(local.into_iter().map(|row| Row::Message(Box::new(row))));
         }

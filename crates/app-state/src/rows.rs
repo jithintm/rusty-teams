@@ -1191,10 +1191,14 @@ pub fn thread_list_rows(
     rows
 }
 
-pub fn place_local_rows(rows: &mut Vec<Row>, local: Vec<MessageRow>) {
+pub fn place_local_rows(rows: &mut Vec<Row>, local: Vec<MessageRow>, oldest_first: bool) {
     for message in local {
         let Some(root_id) = message.reply_root.clone() else {
-            rows.insert(0, Row::Post(Box::new(PostRow::local(message))));
+            if oldest_first {
+                rows.push(Row::Post(Box::new(PostRow::local(message))));
+            } else {
+                rows.insert(0, Row::Post(Box::new(PostRow::local(message))));
+            }
             continue;
         };
         let position = rows
@@ -1205,7 +1209,11 @@ pub fn place_local_rows(rows: &mut Vec<Row>, local: Vec<MessageRow>) {
             if let Row::Post(post) = &mut row {
                 post.replies.push(message);
             }
-            rows.insert(0, row);
+            if oldest_first {
+                rows.insert(position, row);
+            } else {
+                rows.insert(0, row);
+            }
         }
     }
 }
@@ -1864,7 +1872,7 @@ mod tests {
         let mut pending_reply = message_row(&record("pending-1", Some("r2"), 12, 6), &context());
         pending_reply.reply_root = Some("r2".into());
         let pending_post = message_row(&record("pending-2", None, 12, 6), &context());
-        place_local_rows(&mut rows, vec![pending_reply, pending_post]);
+        place_local_rows(&mut rows, vec![pending_reply, pending_post], false);
         assert_eq!(keys(&rows), vec!["pending-2", "r2", "r1", LOAD_OLDER_KEY]);
         let replies: Vec<&str> = post_of(&rows[1])
             .replies
@@ -1875,11 +1883,28 @@ mod tests {
     }
 
     #[test]
+    fn oldest_first_local_post_appends_at_the_end_and_replied_post_stays_in_place() {
+        let records = vec![record("r1", None, 8, 6), record("r2", None, 9, 6)];
+        let mut ctx = context();
+        ctx.oldest_first = true;
+        // oldest_first + has_older → LoadOlder at index 0, then r1 (older), then r2 (newer)
+        let mut rows = thread_list_rows(&records, &ctx, true);
+        assert_eq!(keys(&rows), vec![LOAD_OLDER_KEY, "r1", "r2"]);
+        let mut pending_reply = message_row(&record("pending-1", Some("r1"), 12, 6), &context());
+        pending_reply.reply_root = Some("r1".into());
+        let pending_post = message_row(&record("pending-2", None, 12, 6), &context());
+        place_local_rows(&mut rows, vec![pending_reply, pending_post], true);
+        // r1 stays at its position (index 1), new root post appended at end
+        assert_eq!(keys(&rows), vec![LOAD_OLDER_KEY, "r1", "r2", "pending-2"]);
+        assert_eq!(post_of(&rows[1]).replies[0].key, "pending-1");
+    }
+
+    #[test]
     fn local_reply_to_an_unloaded_post_is_not_shown() {
         let mut rows = thread_list_rows(&[record("r1", None, 8, 6)], &context(), false);
         let mut orphan = message_row(&record("pending-1", Some("gone"), 12, 6), &context());
         orphan.reply_root = Some("gone".into());
-        place_local_rows(&mut rows, vec![orphan]);
+        place_local_rows(&mut rows, vec![orphan], false);
         assert_eq!(keys(&rows), vec!["r1"]);
     }
 
