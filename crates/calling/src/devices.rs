@@ -359,7 +359,7 @@ pub fn select_input(factory: &PeerConnectionFactory, choice: &DeviceChoice) -> b
     select_input_index(factory, index)
 }
 
-#[cfg(windows)]
+#[cfg(any(windows, target_os = "macos"))]
 fn pause_for_endpoint_retry() {
     let pause = || std::thread::sleep(std::time::Duration::from_millis(150));
     if tokio::runtime::Handle::try_current().is_ok() {
@@ -373,9 +373,10 @@ pub fn select_input_index(factory: &PeerConnectionFactory, index: u16) -> bool {
     factory.stop_recording();
     let selected = factory.set_recording_device(index);
     let started = factory.init_recording() && factory.start_recording();
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     let started = if selected && !started {
         // Bluetooth headsets (HFP/A2DP profile switch) can momentarily reject Init/StartRecording.
+        // macOS triggers an A2DP→HFP profile renegotiation when the mic activates or mutes.
         pause_for_endpoint_retry();
         factory.stop_recording();
         let reselected = factory.set_recording_device(index);
@@ -383,9 +384,9 @@ pub fn select_input_index(factory: &PeerConnectionFactory, index: u16) -> bool {
     } else {
         started
     };
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     return device_switch_applied(selected, started);
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         let _ = started;
         selected
@@ -407,9 +408,9 @@ pub fn select_output_index(factory: &PeerConnectionFactory, index: u16) -> bool 
     factory.stop_playout();
     let selected = factory.set_playout_device(index);
     let started = factory.init_playout() && factory.start_playout();
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     let started = if selected && !started {
-        // Retry once after Bluetooth A2DP/HFP endpoint renegotiation settles.
+        // Retry once after Bluetooth A2DP/HFP endpoint renegotiation settles on macOS and Windows.
         pause_for_endpoint_retry();
         factory.stop_playout();
         let reselected = factory.set_playout_device(index);
@@ -417,9 +418,9 @@ pub fn select_output_index(factory: &PeerConnectionFactory, index: u16) -> bool 
     } else {
         started
     };
-    #[cfg(windows)]
+    #[cfg(any(windows, target_os = "macos"))]
     return device_switch_applied(selected, started);
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "macos")))]
     {
         let _ = started;
         selected
