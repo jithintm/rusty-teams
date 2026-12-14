@@ -588,6 +588,12 @@ impl ConversationView {
             translation,
             skin_tone: teams_core::skin_tone(&app.store),
             meeting: self.meeting_info(app),
+            visible_replies: if app.channel_thread_collapse {
+                0
+            } else {
+                crate::rows::POST_VISIBLE_REPLIES
+            },
+            oldest_first: app.channel_oldest_first,
         }
     }
     pub(super) fn start_info(&self, cx: &App) -> Option<StartInfo> {

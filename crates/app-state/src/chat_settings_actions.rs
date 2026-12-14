@@ -11,6 +11,8 @@ use crate::runtime;
 
 const META_MARKDOWN_MODE: &str = "compose.markdown_mode";
 const META_ACTIONS_ON_RIGHT_CLICK: &str = "chat.message_actions_on_right_click";
+const META_CHANNEL_THREAD_COLLAPSE: &str = "channel.thread_collapse";
+const META_CHANNEL_OLDEST_FIRST: &str = "channel.oldest_first";
 
 pub fn stored_markdown_mode(store: &Store) -> bool {
     store.meta(META_MARKDOWN_MODE).ok().flatten().as_deref() == Some("true")
@@ -19,6 +21,24 @@ pub fn stored_markdown_mode(store: &Store) -> bool {
 pub fn stored_actions_on_right_click(store: &Store) -> bool {
     store
         .meta(META_ACTIONS_ON_RIGHT_CLICK)
+        .ok()
+        .flatten()
+        .as_deref()
+        == Some("true")
+}
+
+pub fn stored_channel_thread_collapse(store: &Store) -> bool {
+    store
+        .meta(META_CHANNEL_THREAD_COLLAPSE)
+        .ok()
+        .flatten()
+        .as_deref()
+        == Some("true")
+}
+
+pub fn stored_channel_oldest_first(store: &Store) -> bool {
+    store
+        .meta(META_CHANNEL_OLDEST_FIRST)
         .ok()
         .flatten()
         .as_deref()
@@ -108,6 +128,26 @@ impl AppState {
         cx.notify();
     }
 
+    pub fn set_channel_thread_collapse(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        self.channel_thread_collapse = enabled;
+        let _ = self.store.set_meta(
+            META_CHANNEL_THREAD_COLLAPSE,
+            if enabled { "true" } else { "false" },
+        );
+        cx.emit(AppEvent::ChatSettings);
+        cx.notify();
+    }
+
+    pub fn set_channel_oldest_first(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        self.channel_oldest_first = enabled;
+        let _ = self.store.set_meta(
+            META_CHANNEL_OLDEST_FIRST,
+            if enabled { "true" } else { "false" },
+        );
+        cx.emit(AppEvent::ChatSettings);
+        cx.notify();
+    }
+
     pub fn chat_desktop_notifications(&self, chat_id: &str) -> DesktopNotifications {
         match &self.engine {
             Some(engine) => engine.chat_desktop_notifications(chat_id),
@@ -186,5 +226,23 @@ mod tests {
         assert!(!stored_markdown_mode(&store));
         store.set_meta(META_MARKDOWN_MODE, "true").unwrap();
         assert!(stored_markdown_mode(&store));
+    }
+
+    #[test]
+    fn channel_thread_collapse_is_a_local_setting_that_starts_off() {
+        let store = Store::open_in_memory().unwrap();
+        assert!(!stored_channel_thread_collapse(&store));
+        store
+            .set_meta(META_CHANNEL_THREAD_COLLAPSE, "true")
+            .unwrap();
+        assert!(stored_channel_thread_collapse(&store));
+    }
+
+    #[test]
+    fn channel_oldest_first_is_a_local_setting_that_starts_off() {
+        let store = Store::open_in_memory().unwrap();
+        assert!(!stored_channel_oldest_first(&store));
+        store.set_meta(META_CHANNEL_OLDEST_FIRST, "true").unwrap();
+        assert!(stored_channel_oldest_first(&store));
     }
 }

@@ -248,6 +248,8 @@ pub struct AppState {
     pub chat_settings: teams_core::ChatSettingsDocument,
     pub markdown_mode: bool,
     pub actions_on_right_click: bool,
+    pub channel_thread_collapse: bool,
+    pub channel_oldest_first: bool,
     pub demo_chat_desktop: HashMap<String, teams_core::DesktopNotifications>,
     pub call_share_motion: bool,
     pub call_share_standout: bool,
@@ -354,6 +356,10 @@ impl AppState {
         let markdown_mode = crate::chat_settings_actions::stored_markdown_mode(&store);
         let actions_on_right_click =
             crate::chat_settings_actions::stored_actions_on_right_click(&store);
+        let channel_thread_collapse =
+            crate::chat_settings_actions::stored_channel_thread_collapse(&store);
+        let channel_oldest_first =
+            crate::chat_settings_actions::stored_channel_oldest_first(&store);
         let calendar_prefs = crate::call::calendar_prefs::load_calendar_prefs(&store);
         let regional_prefs = crate::regional_format::load_regional_prefs(&store);
         let mut state = AppState {
@@ -451,6 +457,8 @@ impl AppState {
             chat_settings,
             markdown_mode,
             actions_on_right_click,
+            channel_thread_collapse,
+            channel_oldest_first,
             demo_chat_desktop: HashMap::new(),
             call_share_motion: false,
             call_share_standout: false,

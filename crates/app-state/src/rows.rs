@@ -27,7 +27,7 @@ use crate::render::blocks::{Inline, strip_image_placeholders};
 use crate::render::{Block, layout_blocks};
 use crate::translation::{TranslationContext, TranslationLine};
 
-const POST_VISIBLE_REPLIES: usize = 3;
+pub const POST_VISIBLE_REPLIES: usize = 3;
 
 pub const LOAD_OLDER_KEY: &str = "load-older";
 pub const LOAD_NEWER_KEY: &str = "load-newer";
@@ -646,6 +646,10 @@ pub struct RowContext {
     pub translation: TranslationContext,
     pub skin_tone: u8,
     pub meeting: MeetingInfo,
+    /// How many replies to show inline on each channel post card (0 = all collapsed).
+    pub visible_replies: usize,
+    /// Show channel threads oldest-activity-first instead of most-recently-active-first.
+    pub oldest_first: bool,
 }
 
 fn visible_reactions(record: &MessageRecord, context: &RowContext) -> Vec<ReactionInfo> {
@@ -1081,7 +1085,7 @@ fn post_row(
     timeline: &CallTimeline,
 ) -> PostRow {
     replies.sort_by_key(|reply| reply.created_at);
-    let hidden = replies.len().saturating_sub(POST_VISIBLE_REPLIES);
+    let hidden = replies.len().saturating_sub(context.visible_replies);
     PostRow {
         root,
         hidden_reply_count: hidden,
@@ -1146,7 +1150,11 @@ pub fn thread_list_rows(
         .map(|(id, (record, _))| (*id, *record))
         .collect();
     let mut threads = group_threads(records);
-    threads.sort_by_key(|thread| std::cmp::Reverse(last_activity(thread, &records_by_id)));
+    if context.oldest_first {
+        threads.sort_by_key(|thread| last_activity(thread, &records_by_id));
+    } else {
+        threads.sort_by_key(|thread| std::cmp::Reverse(last_activity(thread, &records_by_id)));
+    }
     let mut rows: Vec<Row> = threads
         .iter()
         .filter_map(|thread| {
@@ -1174,7 +1182,11 @@ pub fn thread_list_rows(
         })
         .collect();
     if has_older {
-        rows.push(Row::LoadOlder);
+        if context.oldest_first {
+            rows.insert(0, Row::LoadOlder);
+        } else {
+            rows.push(Row::LoadOlder);
+        }
     }
     rows
 }
@@ -1562,6 +1574,8 @@ mod tests {
             translation: TranslationContext::default(),
             skin_tone: 0,
             meeting: MeetingInfo::default(),
+            visible_replies: POST_VISIBLE_REPLIES,
+            oldest_first: false,
         }
     }
 
@@ -1734,6 +1748,35 @@ mod tests {
         let records = vec![record("r1", None, 8, 6), record("r2", None, 9, 6)];
         let rows = thread_list_rows(&records, &context(), true);
         assert_eq!(keys(&rows), vec!["r2", "r1", LOAD_OLDER_KEY]);
+    }
+
+    #[test]
+    fn oldest_first_reverses_feed_order_and_moves_load_older_to_top() {
+        let records = vec![
+            record("r1", None, 8, 6),
+            record("r2", None, 9, 6),
+            record("x1", Some("r1"), 11, 6),
+        ];
+        let mut ctx = context();
+        ctx.oldest_first = true;
+        let rows = thread_list_rows(&records, &ctx, true);
+        assert_eq!(keys(&rows), vec![LOAD_OLDER_KEY, "r2", "r1"]);
+    }
+
+    #[test]
+    fn thread_collapse_hides_all_replies_behind_the_link() {
+        let records = vec![
+            record("r1", None, 1, 6),
+            reply_by("x1", "r1", "Ada", 2),
+            reply_by("x2", "r1", "Ben", 3),
+        ];
+        let mut ctx = context();
+        ctx.visible_replies = 0;
+        let rows = thread_list_rows(&records, &ctx, false);
+        let post = post_of(&rows[0]);
+        assert!(post.replies.is_empty());
+        assert_eq!(post.hidden_reply_count, 2);
+        assert!(post.hidden_replies_label().is_some());
     }
 
     #[test]

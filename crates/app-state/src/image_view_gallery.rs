@@ -157,6 +157,8 @@ mod tests {
             translation: TranslationContext::default(),
             skin_tone: 0,
             meeting: MeetingInfo::default(),
+            visible_replies: crate::rows::POST_VISIBLE_REPLIES,
+            oldest_first: false,
         }
     }
 
