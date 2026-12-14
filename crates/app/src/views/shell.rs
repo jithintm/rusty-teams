@@ -960,7 +960,11 @@ impl AppShell {
         message_id: &str,
         cx: &mut Context<Self>,
     ) -> bool {
-        let Some(selection) = selection_for(&self.state.read(cx).sidebar, conversation_id) else {
+        let selection = {
+            let state = self.state.read(cx);
+            crate::app_state::selection_for_or_store(&state.sidebar, &state.store, conversation_id)
+        };
+        let Some(selection) = selection else {
             return false;
         };
         let message_id = message_id.to_owned();

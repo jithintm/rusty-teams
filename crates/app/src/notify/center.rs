@@ -44,7 +44,7 @@ use crate::active_locale::ActiveLocale;
 use crate::activity::ActivityCenter;
 use crate::agent_api::{self, pending::PendingProposal};
 use crate::agents::{AgentRun, AgentRunsEvent, RunState};
-use crate::app_state::{AppEvent, AppState, selection_for};
+use crate::app_state::{AppEvent, AppState, selection_for_or_store};
 use crate::appearance::AppIcon;
 use crate::autostart::{self, StartupSettings};
 use crate::call::DemoScene;
@@ -1986,7 +1986,10 @@ impl NotificationCenter {
         cx: &mut Context<Self>,
     ) {
         self.raise_main_window(cx);
-        let selection = selection_for(&self.app.read(cx).sidebar, conversation_id);
+        let selection = {
+            let state = self.app.read(cx);
+            selection_for_or_store(&state.sidebar, &state.store, conversation_id)
+        };
         if let Some(selection) = selection {
             self.app.update(cx, |state, cx| {
                 if message_id.is_empty() {
