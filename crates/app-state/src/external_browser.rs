@@ -61,13 +61,13 @@ pub fn open_url_for_browser(cx: &mut App, browser: &ExternalBrowser, url: &str) 
     };
     let url = url.as_str();
     match browser {
-        ExternalBrowser::System => cx.open_url(url),
+        ExternalBrowser::System => app_base::open_link::open_url(cx, url),
         ExternalBrowser::Program(program) => {
             let known = available_choices()
                 .iter()
                 .any(|choice| choice.id == *program);
             if !known || launch_program(program, url).is_err() {
-                cx.open_url(url);
+                app_base::open_link::open_url(cx, url);
             }
         }
     }
