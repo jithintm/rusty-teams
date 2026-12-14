@@ -27,7 +27,7 @@ use crate::render::blocks::{Inline, strip_image_placeholders};
 use crate::render::{Block, layout_blocks};
 use crate::translation::{TranslationContext, TranslationLine};
 
-const POST_VISIBLE_REPLIES: usize = 3;
+const POST_VISIBLE_REPLIES: usize = 0;
 
 pub const LOAD_OLDER_KEY: &str = "load-older";
 pub const LOAD_NEWER_KEY: &str = "load-newer";
@@ -1737,7 +1737,7 @@ mod tests {
     }
 
     #[test]
-    fn post_shows_the_last_three_replies_oldest_first() {
+    fn post_hides_all_replies_behind_link() {
         let mut records = vec![record("r1", None, 1, 6)];
         for hour in 2..=6 {
             records.push(reply_by(&format!("x{hour}"), "r1", "Ada Lovelace", hour));
@@ -1745,27 +1745,29 @@ mod tests {
         records.reverse();
         let rows = thread_list_rows(&records, &context(), false);
         let post = post_of(&rows[0]);
-        let shown: Vec<&str> = post
-            .replies
-            .iter()
-            .map(|reply| reply.key.as_str())
-            .collect();
-        assert_eq!(shown, vec!["x4", "x5", "x6"]);
-        assert_eq!(post.hidden_reply_count, 2);
+        assert!(post.replies.is_empty());
+        assert_eq!(post.hidden_reply_count, 5);
         assert_eq!(post.hidden_repliers, vec!["Ada Lovelace"]);
     }
 
     #[test]
-    fn post_without_hidden_replies_has_no_link() {
+    fn post_without_replies_has_no_link() {
+        let records = vec![record("r1", None, 1, 6)];
+        let rows = thread_list_rows(&records, &context(), false);
+        assert_eq!(post_of(&rows[0]).hidden_replies_label(), None);
+        assert_eq!(post_of(&rows[0]).replies.len(), 0);
+    }
+
+    #[test]
+    fn post_with_replies_hides_all_behind_link() {
         let records = vec![
             record("r1", None, 1, 6),
             reply_by("x1", "r1", "Ada", 2),
             reply_by("x2", "r1", "Ben", 3),
-            reply_by("x3", "r1", "Cy", 4),
         ];
         let rows = thread_list_rows(&records, &context(), false);
-        assert_eq!(post_of(&rows[0]).hidden_replies_label(), None);
-        assert_eq!(post_of(&rows[0]).replies.len(), 3);
+        assert!(post_of(&rows[0]).hidden_replies_label().is_some());
+        assert_eq!(post_of(&rows[0]).replies.len(), 0);
     }
 
     fn label_for(repliers: &[&str]) -> String {
@@ -2437,11 +2439,8 @@ mod tests {
         }
         let rows = thread_list_rows(&records, &call_context(), false);
         let post = feed_post(&rows[0]);
-        assert_eq!(post.replies.len(), 1);
-        assert_eq!(post.hidden_reply_count, 0);
-        let saved = post.replies[0].call.as_ref().unwrap();
-        assert_eq!(saved.icon, CallIcon::Saved);
-        assert_eq!(saved.notice.text, "Recording has been saved to OneDrive.");
+        assert_eq!(post.replies.len(), 0);
+        assert_eq!(post.hidden_reply_count, 1);
         let thread = thread_rows(&records, &root_id, &call_context());
         let calls = thread
             .iter()
