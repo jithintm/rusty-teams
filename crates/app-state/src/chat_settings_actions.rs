@@ -13,6 +13,7 @@ const META_MARKDOWN_MODE: &str = "compose.markdown_mode";
 const META_ACTIONS_ON_RIGHT_CLICK: &str = "chat.message_actions_on_right_click";
 const META_CHANNEL_THREAD_COLLAPSE: &str = "channel.thread_collapse";
 const META_CHANNEL_OLDEST_FIRST: &str = "channel.oldest_first";
+const META_COMBINED_CHATS_CHANNELS: &str = "sidebar.combined_chats_channels";
 
 pub fn stored_markdown_mode(store: &Store) -> bool {
     store.meta(META_MARKDOWN_MODE).ok().flatten().as_deref() == Some("true")
@@ -43,6 +44,27 @@ pub fn stored_channel_oldest_first(store: &Store) -> bool {
         .flatten()
         .as_deref()
         == Some("true")
+}
+
+pub fn stored_combined_chats_channels(store: &Store) -> bool {
+    store
+        .meta(META_COMBINED_CHATS_CHANNELS)
+        .ok()
+        .flatten()
+        .as_deref()
+        == Some("true")
+}
+
+impl AppState {
+    pub fn set_combined_chats_channels(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        self.combined_chats_channels = enabled;
+        let _ = self.store.set_meta(
+            META_COMBINED_CHATS_CHANNELS,
+            if enabled { "true" } else { "false" },
+        );
+        cx.emit(AppEvent::ChatSettings);
+        cx.notify();
+    }
 }
 
 /// Teams shows no read state at all while the own read receipts setting is off.

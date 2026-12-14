@@ -12,6 +12,7 @@ const ACTIONS_DETAIL: &str = "Reactions and More options appear when you right c
 const RECEIPTS_DETAIL: &str = "Let people know when you've seen their messages and know when they've seen yours. Close and reopen any chat windows for the setting to take effect in those chats.";
 const THREAD_COLLAPSE_DETAIL: &str = "Hide all replies on channel post cards behind the reply count link. By default the last 3 replies are shown inline.";
 const OLDEST_FIRST_DETAIL: &str = "Show channel posts in chronological order (oldest activity first) instead of newest activity first.";
+const COMBINED_VIEW_DETAIL: &str = "Show chats and teams channels together in the same sidebar panel instead of on separate tabs.";
 
 pub fn render(app: &Entity<AppState>, cx: &App) -> Div {
     let state = app.read(cx);
@@ -21,7 +22,9 @@ pub fn render(app: &Entity<AppState>, cx: &App) -> Div {
     let actions_on_right_click = state.actions_on_right_click;
     let channel_thread_collapse = state.channel_thread_collapse;
     let channel_oldest_first = state.channel_oldest_first;
-    let (section_app, markdown_app, receipts_app, actions_app, collapse_app, oldest_app) = (
+    let combined_chats_channels = state.combined_chats_channels;
+    let (section_app, markdown_app, receipts_app, actions_app, collapse_app, oldest_app, combined_app) = (
+        app.clone(),
         app.clone(),
         app.clone(),
         app.clone(),
@@ -138,6 +141,21 @@ pub fn render(app: &Entity<AppState>, cx: &App) -> Div {
             .on_click(move |_, _, cx| {
                 oldest_app.update(cx, |state, cx| {
                     state.set_channel_oldest_first(!channel_oldest_first, cx)
+                })
+            }),
+        )
+        .child(caption("NAVIGATION"))
+        .child(
+            toggle_row(
+                "settings-combined-chats-channels",
+                "Show chats and channels together",
+                COMBINED_VIEW_DETAIL,
+                theme::text_muted(),
+                combined_chats_channels,
+            )
+            .on_click(move |_, _, cx| {
+                combined_app.update(cx, |state, cx| {
+                    state.set_combined_chats_channels(!combined_chats_channels, cx)
                 })
             }),
         )

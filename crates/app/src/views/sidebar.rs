@@ -2377,8 +2377,27 @@ impl ChannelWindow {
 impl Render for SidebarView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let window_height = f32::from(window.viewport_size().height);
+        let combined = self
+            .state
+            .read(cx)
+            .combined_chats_channels;
         let body = match self.tab {
             SidebarTab::Activity => self.activity_panel.clone().into_any_element(),
+            SidebarTab::Chats if combined => {
+                let half = window_height / 2.;
+                v_flex()
+                    .h_full()
+                    .child(self.chats_body(half, cx))
+                    .child(
+                        div()
+                            .flex_none()
+                            .h(px(1.))
+                            .mx(px(8.))
+                            .bg(theme::border()),
+                    )
+                    .child(self.channels_body(half, cx))
+                    .into_any_element()
+            }
             SidebarTab::Chats => self.chats_body(window_height, cx),
             SidebarTab::Channels => self.channels_body(window_height, cx),
             SidebarTab::Agents => match &self.agents_panel {
@@ -2388,6 +2407,18 @@ impl Render for SidebarView {
             SidebarTab::Calls | SidebarTab::Calendar => div().into_any_element(),
         };
         let header = match self.tab {
+            SidebarTab::Chats if combined => Some(
+                v_flex()
+                    .flex_none()
+                    .child(
+                        page_header("Chat & Channels")
+                            .child(self.chat_list_menu_button(cx))
+                            .child(self.filter_toggle_button(cx))
+                            .child(self.new_chat_button(cx))
+                            .child(self.new_channel_items_button(cx)),
+                    )
+                    .child(self.filter_bar(cx)),
+            ),
             SidebarTab::Chats => Some(
                 v_flex()
                     .flex_none()
