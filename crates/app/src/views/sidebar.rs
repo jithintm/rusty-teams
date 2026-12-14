@@ -1630,7 +1630,7 @@ impl SidebarView {
                                     .font_weight(name_weight(name_style))
                                     .text_color(name_color(name_style))
                                     .child(emoji_label(
-                                        format!("{} / {}", team.name, channel.name).into(),
+                                        channel.name.clone().into(),
                                         name_weight(name_style),
                                         name_color(name_style),
                                     )),
@@ -1648,21 +1648,13 @@ impl SidebarView {
                                     .child(time),
                             ),
                     )
-                    .child(
-                        h_flex()
-                            .gap(px(8.))
-                            .items_center()
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .truncate()
-                                    .text_size(px(12.))
-                                    .text_color(theme::text_muted())
-                                    .child(team.name.clone()),
-                            )
-                            .children(badge.map(mention_badge)),
-                    ),
+                    .when_some(badge, |row, badge| {
+                        row.child(
+                            h_flex()
+                                .items_center()
+                                .child(mention_badge(badge)),
+                        )
+                    }),
             )
             .on_click(move |_, _, cx| {
                 let selection = selection.clone();

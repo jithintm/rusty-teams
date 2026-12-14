@@ -275,8 +275,16 @@ impl OwnedPreview {
         } else {
             detail.and_then(system_event_preview).map(str::to_owned)
         };
+        // Graph's lastMessagePreview omits attachment content, so card/file text is unknown.
+        // Fall back to a label so the chat list always shows something; clear attachments_only
+        // so the stored preview is updated rather than kept from before.
         let attachments_only =
             text.is_none() && html.is_some_and(|html| html.contains("<attachment"));
+        let (text, attachments_only) = if attachments_only {
+            (Some(CARD_PREVIEW.to_owned()), false)
+        } else {
+            (text, attachments_only)
+        };
         let sender = message.from.as_ref().filter(|_| regular);
         OwnedPreview {
             text,
