@@ -13,6 +13,7 @@ const RECEIPTS_DETAIL: &str = "Let people know when you've seen their messages a
 const THREAD_COLLAPSE_DETAIL: &str = "Hide all replies on channel post cards behind the reply count link. By default the last 3 replies are shown inline.";
 const OLDEST_FIRST_DETAIL: &str = "Show channel posts in chronological order (oldest activity first) instead of newest activity first.";
 const COMBINED_VIEW_DETAIL: &str = "Show chats and teams channels together in the same sidebar panel instead of on separate tabs.";
+const LINEAR_LAYOUT_DETAIL: &str = "Show all messages on the left side with avatars and names, like a channel feed. By default your own messages appear on the right.";
 
 pub fn render(app: &Entity<AppState>, cx: &App) -> Div {
     let state = app.read(cx);
@@ -20,10 +21,12 @@ pub fn render(app: &Entity<AppState>, cx: &App) -> Div {
     let settings = state.account_chat_settings();
     let markdown_mode = state.markdown_mode;
     let actions_on_right_click = state.actions_on_right_click;
+    let linear_layout = state.linear_layout;
     let channel_thread_collapse = state.channel_thread_collapse;
     let channel_oldest_first = state.channel_oldest_first;
     let combined_chats_channels = state.combined_chats_channels;
-    let (section_app, markdown_app, receipts_app, actions_app, collapse_app, oldest_app, combined_app) = (
+    let (section_app, markdown_app, receipts_app, actions_app, linear_app, collapse_app, oldest_app, combined_app) = (
+        app.clone(),
         app.clone(),
         app.clone(),
         app.clone(),
@@ -95,6 +98,20 @@ pub fn render(app: &Entity<AppState>, cx: &App) -> Div {
             .on_click(move |_, _, cx| {
                 actions_app.update(cx, |state, cx| {
                     state.set_actions_on_right_click(!actions_on_right_click, cx)
+                })
+            }),
+        )
+        .child(
+            toggle_row(
+                "settings-linear-layout",
+                "Show all messages on the left",
+                LINEAR_LAYOUT_DETAIL,
+                theme::text_muted(),
+                linear_layout,
+            )
+            .on_click(move |_, _, cx| {
+                linear_app.update(cx, |state, cx| {
+                    state.set_linear_layout(!linear_layout, cx)
                 })
             }),
         )

@@ -461,6 +461,16 @@ impl SidebarView {
             if matches!(event, AppEvent::Selection) {
                 if let Some(selection) = &state.read(cx).selection {
                     this.last_views.remember(selection);
+                    // Switch the sidebar to the tab that holds the selected item
+                    // so that notification clicks and deep links always land
+                    // on the right tab (not wherever the user happened to be).
+                    let combined = state.read(cx).combined_chats_channels
+                        && state.read(cx).mode.capabilities().teams_and_channels;
+                    match selection {
+                        Selection::Chat(_) => this.tab = SidebarTab::Chats,
+                        Selection::Channel(_) if combined => this.tab = SidebarTab::Chats,
+                        Selection::Channel(_) => this.tab = SidebarTab::Channels,
+                    }
                 }
                 if state.read(cx).new_chat {
                     this.tab = SidebarTab::Chats;
@@ -1321,7 +1331,9 @@ impl SidebarView {
 
     fn chats_body(&self, window_height: f32, cx: &mut Context<Self>) -> AnyElement {
         let proposal_agents = crate::agent_api::pending_agents(cx);
-        let (sections, section_menus, menu, local_previews) = {
+        // Pinned channels are rendered as a peer section in the unified list (combined mode).
+        // (team entry, channel record, optional team photo)
+        let (sections, section_menus, menu, local_previews, pinned_channels_for_combined) = {
             let state = self.state.read(cx);
             let now = Utc::now();
             let offset = app_base::format::Zone::Local;
@@ -1351,7 +1363,37 @@ impl SidebarView {
                 section_menu_targets(&sections, &state.directory, state.mode.read_only);
             *self.section_ids.borrow_mut() =
                 sections.iter().map(|section| section.id.clone()).collect();
-            (sections, section_menus, menu, state.local_previews.clone())
+            let combined = state.combined_chats_channels
+                && state.mode.capabilities().teams_and_channels
+                && !self.chat_filter.is_active();
+            let pinned_channels_for_combined: Vec<(SidebarTeam, ChannelRecord, Option<AvatarState>)> =
+                if combined {
+                    state
+                        .directory
+                        .pinned_channels
+                        .iter()
+                        .filter_map(|id| {
+                            state.sidebar.teams.iter().find_map(|entry| {
+                                entry.channels.iter().find(|c| &c.id == id).map(|channel| {
+                                    let photo = state
+                                        .directory
+                                        .avatar(&team_avatar_key(&entry.team.id))
+                                        .cloned();
+                                    (entry.clone(), channel.clone(), photo)
+                                })
+                            })
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+            (
+                sections,
+                section_menus,
+                menu,
+                state.local_previews.clone(),
+                pinned_channels_for_combined,
+            )
         };
 
         let top = -f32::from(scroll_offset(&self.chats_scroll).y);
@@ -1490,20 +1532,27 @@ impl SidebarView {
             list = list.child(self.filter_empty_state(cx));
         }
         list = with_spacer(list, &mut skipped_height);
+        // Combined view: pinned channels appear as a peer section above the channels tree.
+        if !pinned_channels_for_combined.is_empty() {
+            let channel_selected = self.state.read(cx).selection.clone();
+            list = list.child(self.plain_header(tr("sidebar.pinned")));
+            for (entry, channel, photo) in &pinned_channels_for_combined {
+                let is_selected =
+                    channel_selected == Some(Selection::Channel(channel.id.clone()));
+                list = list.child(self.channel_row(
+                    &channel.id,
+                    entry,
+                    channel,
+                    is_selected,
+                    photo.as_ref(),
+                ));
+            }
+        }
         // Combined view: append teams & channels tree below chats in the same scroll container.
         if self.state.read(cx).combined_chats_channels
             && self.state.read(cx).mode.capabilities().teams_and_channels
         {
-            list = list
-                .child(
-                    div()
-                        .flex_none()
-                        .h(px(1.))
-                        .mx(px(8.))
-                        .my(px(4.))
-                        .bg(theme::border()),
-                )
-                .child(self.channels_tree_div(cx));
+            list = list.child(self.channels_tree_div(cx));
         }
         self.request_lazy_data(faces, presence_users, cx);
         let scroll_area = div()
@@ -1966,6 +2015,8 @@ impl SidebarView {
             .map(|entry| team_avatar_key(&entry.team.id))
             .collect();
         // Render all items — no virtual windowing needed for the combined view.
+        // Pinned channels are shown as a peer section in chats_body(); suppress them here.
+        let _ = pinned_ids;
         let mut band = ChannelWindow {
             from: -1e9,
             to: 1e9,
@@ -1973,40 +2024,9 @@ impl SidebarView {
             skipped: 0.,
             list: v_flex().w_full(),
         };
-        let pinned: Vec<(&SidebarTeam, &ChannelRecord)> = pinned_ids
-            .iter()
-            .filter_map(|id| {
-                sidebar.teams.iter().find_map(|entry| {
-                    entry
-                        .channels
-                        .iter()
-                        .find(|channel| &channel.id == id)
-                        .map(|channel| (entry, channel))
-                })
-            })
-            .collect();
-        if !pinned.is_empty() {
-            band.place(
-                SECTION_GAP + SECTION_HEIGHT,
-                self.plain_header(tr("sidebar.pinned")),
-            );
-            for (entry, channel) in pinned {
-                let is_selected = selected == Some(Selection::Channel(channel.id.clone()));
-                band.place(
-                    PINNED_CHANNEL_HEIGHT,
-                    self.channel_row(
-                        &channel.id,
-                        entry,
-                        channel,
-                        is_selected,
-                        team_photos.get(&entry.team.id),
-                    ),
-                );
-            }
-        }
         band.place(
             SECTION_GAP + SECTION_HEIGHT,
-            self.plain_header(tr("sidebar.teams")),
+            self.plain_header(tr("sidebar.teams_and_channels")),
         );
         let hidden_teams: Vec<&SidebarTeam> =
             sidebar.teams.iter().filter(|entry| entry.hidden).collect();

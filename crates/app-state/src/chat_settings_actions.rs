@@ -11,6 +11,7 @@ use crate::runtime;
 
 const META_MARKDOWN_MODE: &str = "compose.markdown_mode";
 const META_ACTIONS_ON_RIGHT_CLICK: &str = "chat.message_actions_on_right_click";
+const META_LINEAR_LAYOUT: &str = "chat.linear_layout";
 const META_CHANNEL_THREAD_COLLAPSE: &str = "channel.thread_collapse";
 const META_CHANNEL_OLDEST_FIRST: &str = "channel.oldest_first";
 const META_COMBINED_CHATS_CHANNELS: &str = "sidebar.combined_chats_channels";
@@ -22,6 +23,15 @@ pub fn stored_markdown_mode(store: &Store) -> bool {
 pub fn stored_actions_on_right_click(store: &Store) -> bool {
     store
         .meta(META_ACTIONS_ON_RIGHT_CLICK)
+        .ok()
+        .flatten()
+        .as_deref()
+        == Some("true")
+}
+
+pub fn stored_linear_layout(store: &Store) -> bool {
+    store
+        .meta(META_LINEAR_LAYOUT)
         .ok()
         .flatten()
         .as_deref()
@@ -144,6 +154,16 @@ impl AppState {
         self.actions_on_right_click = enabled;
         let _ = self.store.set_meta(
             META_ACTIONS_ON_RIGHT_CLICK,
+            if enabled { "true" } else { "false" },
+        );
+        cx.emit(AppEvent::ChatSettings);
+        cx.notify();
+    }
+
+    pub fn set_linear_layout(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        self.linear_layout = enabled;
+        let _ = self.store.set_meta(
+            META_LINEAR_LAYOUT,
             if enabled { "true" } else { "false" },
         );
         cx.emit(AppEvent::ChatSettings);

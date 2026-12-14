@@ -774,6 +774,7 @@ sidebar:
   show_message_previews: Show message previews
   mark_all_read: Mark all as read
   collapse_all: Collapse all sections
+  teams_and_channels: "Teams & channels"
   hidden_teams: Hidden teams
   see_all_channels: See all channels
   see_fewer_channels: See fewer channels

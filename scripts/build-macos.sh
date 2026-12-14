@@ -34,6 +34,8 @@ target="aarch64-apple-darwin"
 
 rustup target add "$target" >/dev/null
 
+version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$repoRoot/Cargo.toml" | head -1)"
+
 buildArguments=(build --release)
 slicePathInTarget="release"
 if [ -n "$binaryName" ] && [ -f "$crateDir/examples/$binaryName.rs" ]; then
@@ -43,7 +45,10 @@ elif [ -n "$binaryName" ]; then
   buildArguments+=(--bin "$binaryName")
 fi
 
-(cd "$crateDir" && cargo "${buildArguments[@]}" --target "$target")
+# TEAMS_RELEASE_TAG enables the in-app update checker. Use the caller-supplied
+# value, or derive a tag from the crate version + today's date as a fallback.
+releaseTag="${TEAMS_RELEASE_TAG:-v${version}-$(date +%Y%m%d)}"
+(cd "$crateDir" && TEAMS_RELEASE_TAG="$releaseTag" cargo "${buildArguments[@]}" --target "$target")
 
 sliceDirectory="$CARGO_TARGET_DIR/$target/$slicePathInTarget"
 if [ -n "$binaryName" ]; then

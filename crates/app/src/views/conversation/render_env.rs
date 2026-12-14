@@ -425,6 +425,7 @@ impl RenderEnv {
             undo_delete: self.undo_delete_action(message, is_real, view, cx),
             compact: self.app.read(cx).account_chat_settings().message_density
                 == teams_core::MessageDensity::Compact,
+            linear_layout: self.app.read(cx).linear_layout,
             appear: self.appearing.get(&message.key).copied(),
         }
     }

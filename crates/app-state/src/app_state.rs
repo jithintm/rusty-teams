@@ -259,6 +259,7 @@ pub struct AppState {
     pub chat_settings: teams_core::ChatSettingsDocument,
     pub markdown_mode: bool,
     pub actions_on_right_click: bool,
+    pub linear_layout: bool,
     pub channel_thread_collapse: bool,
     pub channel_oldest_first: bool,
     pub combined_chats_channels: bool,
@@ -368,6 +369,7 @@ impl AppState {
         let markdown_mode = crate::chat_settings_actions::stored_markdown_mode(&store);
         let actions_on_right_click =
             crate::chat_settings_actions::stored_actions_on_right_click(&store);
+        let linear_layout = crate::chat_settings_actions::stored_linear_layout(&store);
         let channel_thread_collapse =
             crate::chat_settings_actions::stored_channel_thread_collapse(&store);
         let channel_oldest_first =
@@ -476,6 +478,7 @@ impl AppState {
             chat_settings,
             markdown_mode,
             actions_on_right_click,
+            linear_layout,
             channel_thread_collapse,
             channel_oldest_first,
             combined_chats_channels,

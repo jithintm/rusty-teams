@@ -149,6 +149,7 @@ pub struct RowActions {
     pub reaction_proposal: Option<ReactionPill>,
     pub undo_delete: SharedRowAction,
     pub compact: bool,
+    pub linear_layout: bool,
     pub appear: Option<AppearKind>,
 }
 
@@ -1032,6 +1033,7 @@ pub fn render_message_row(
         reaction_proposal,
         undo_delete,
         compact,
+        linear_layout,
         appear: appear_kind,
     } = actions;
     let extras = BubbleExtras {
@@ -1060,7 +1062,7 @@ pub fn render_message_row(
     if row.new_marker {
         container = container.child(new_marker());
     }
-    let body = if own {
+    let body = if own && !linear_layout {
         own_row(row, index, directory, delivery, extras, cx)
     } else {
         others_row(row, index, directory, bot.as_ref(), delivery, extras, cx)
