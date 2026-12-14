@@ -766,6 +766,7 @@ status_menu:
   remote: Remote
   clear_work_location: Clear work location
 sidebar:
+  chats_and_channels: "Chat & Channels"
   pinned: Pinned
   quick_views: Quick views
   teams: Teams

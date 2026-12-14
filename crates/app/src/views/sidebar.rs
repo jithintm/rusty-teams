@@ -1490,6 +1490,21 @@ impl SidebarView {
             list = list.child(self.filter_empty_state(cx));
         }
         list = with_spacer(list, &mut skipped_height);
+        // Combined view: append teams & channels tree below chats in the same scroll container.
+        if self.state.read(cx).combined_chats_channels
+            && self.state.read(cx).mode.capabilities().teams_and_channels
+        {
+            list = list
+                .child(
+                    div()
+                        .flex_none()
+                        .h(px(1.))
+                        .mx(px(8.))
+                        .my(px(4.))
+                        .bg(theme::border()),
+                )
+                .child(self.channels_tree_div(cx));
+        }
         self.request_lazy_data(faces, presence_users, cx);
         let scroll_area = div()
             .id("chats-scroll")
@@ -1915,6 +1930,122 @@ impl SidebarView {
         self.collapsed_teams.extend(team_ids);
         save_collapsed_teams(&self.state.read(cx).store, &self.collapsed_teams);
         cx.notify();
+    }
+
+    /// Teams-and-channels tree rendered as a plain Div (no scroll wrapper, no virtual windowing).
+    /// Used by the combined view to append channels inside the chats scroll container.
+    fn channels_tree_div(&self, cx: &mut Context<Self>) -> Div {
+        let (sidebar, pinned_ids, selected, team_photos) = {
+            let state = self.state.read(cx);
+            let team_photos: HashMap<String, AvatarState> = state
+                .sidebar
+                .teams
+                .iter()
+                .filter_map(|entry| {
+                    let photo = state.directory.avatar(&team_avatar_key(&entry.team.id))?;
+                    Some((entry.team.id.clone(), photo.clone()))
+                })
+                .collect();
+            (
+                state.sidebar.clone(),
+                state.directory.pinned_channels.clone(),
+                state.selection.clone().filter(|_| !state.new_chat),
+                team_photos,
+            )
+        };
+        let mut sidebar = sidebar;
+        let pinned_ids = if self.channel_filter.is_active() {
+            sidebar.teams = self.channel_filter.apply(&sidebar.teams);
+            Vec::new()
+        } else {
+            pinned_ids
+        };
+        let team_keys = sidebar
+            .teams
+            .iter()
+            .map(|entry| team_avatar_key(&entry.team.id))
+            .collect();
+        // Render all items — no virtual windowing needed for the combined view.
+        let mut band = ChannelWindow {
+            from: -1e9,
+            to: 1e9,
+            y: 0.,
+            skipped: 0.,
+            list: v_flex().w_full(),
+        };
+        let pinned: Vec<(&SidebarTeam, &ChannelRecord)> = pinned_ids
+            .iter()
+            .filter_map(|id| {
+                sidebar.teams.iter().find_map(|entry| {
+                    entry
+                        .channels
+                        .iter()
+                        .find(|channel| &channel.id == id)
+                        .map(|channel| (entry, channel))
+                })
+            })
+            .collect();
+        if !pinned.is_empty() {
+            band.place(
+                SECTION_GAP + SECTION_HEIGHT,
+                self.plain_header(tr("sidebar.pinned")),
+            );
+            for (entry, channel) in pinned {
+                let is_selected = selected == Some(Selection::Channel(channel.id.clone()));
+                band.place(
+                    PINNED_CHANNEL_HEIGHT,
+                    self.channel_row(
+                        &channel.id,
+                        entry,
+                        channel,
+                        is_selected,
+                        team_photos.get(&entry.team.id),
+                    ),
+                );
+            }
+        }
+        band.place(
+            SECTION_GAP + SECTION_HEIGHT,
+            self.plain_header(tr("sidebar.teams")),
+        );
+        let hidden_teams: Vec<&SidebarTeam> =
+            sidebar.teams.iter().filter(|entry| entry.hidden).collect();
+        for entry in sidebar
+            .teams
+            .iter()
+            .filter(|entry| !entry.hidden || team_hoisted(entry))
+        {
+            let team_photo = team_photos.get(&entry.team.id);
+            self.team_block(&mut band, entry, entry.hidden, selected.as_ref(), team_photo, cx);
+        }
+        if !hidden_teams.is_empty() {
+            let holds_selection = hidden_teams
+                .iter()
+                .any(|entry| team_holds(entry, selected.as_ref()));
+            let open = self.hidden_teams_open || holds_selection;
+            band.place(
+                REVEAL_ROW_HEIGHT,
+                self.reveal_row(
+                    "hidden-teams-combined".into(),
+                    format!("{} ({})", tr("sidebar.hidden_teams"), hidden_teams.len()),
+                    open,
+                    10.,
+                    cx.listener(|this, _, _, cx| {
+                        this.hidden_teams_open = !this.hidden_teams_open;
+                        cx.notify();
+                    }),
+                ),
+            );
+            if open {
+                for entry in hidden_teams {
+                    let team_photo = team_photos.get(&entry.team.id);
+                    self.team_block(&mut band, entry, false, selected.as_ref(), team_photo, cx);
+                }
+            }
+        }
+        self.request_lazy_data(team_keys, Vec::new(), cx);
+        band.list = with_spacer(band.list, &mut band.skipped);
+        band.list
     }
 
     fn channels_body(&self, window_height: f32, cx: &mut Context<Self>) -> AnyElement {
@@ -2377,27 +2508,8 @@ impl ChannelWindow {
 impl Render for SidebarView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let window_height = f32::from(window.viewport_size().height);
-        let combined = self
-            .state
-            .read(cx)
-            .combined_chats_channels;
         let body = match self.tab {
             SidebarTab::Activity => self.activity_panel.clone().into_any_element(),
-            SidebarTab::Chats if combined => {
-                let half = window_height / 2.;
-                v_flex()
-                    .h_full()
-                    .child(self.chats_body(half, cx))
-                    .child(
-                        div()
-                            .flex_none()
-                            .h(px(1.))
-                            .mx(px(8.))
-                            .bg(theme::border()),
-                    )
-                    .child(self.channels_body(half, cx))
-                    .into_any_element()
-            }
             SidebarTab::Chats => self.chats_body(window_height, cx),
             SidebarTab::Channels => self.channels_body(window_height, cx),
             SidebarTab::Agents => match &self.agents_panel {
@@ -2406,30 +2518,29 @@ impl Render for SidebarView {
             },
             SidebarTab::Calls | SidebarTab::Calendar => div().into_any_element(),
         };
+        let combined = self.state.read(cx).combined_chats_channels
+            && self.state.read(cx).mode.capabilities().teams_and_channels;
         let header = match self.tab {
-            SidebarTab::Chats if combined => Some(
-                v_flex()
-                    .flex_none()
-                    .child(
-                        page_header("Chat & Channels")
-                            .child(self.chat_list_menu_button(cx))
-                            .child(self.filter_toggle_button(cx))
-                            .child(self.new_chat_button(cx))
-                            .child(self.new_channel_items_button(cx)),
-                    )
-                    .child(self.filter_bar(cx)),
-            ),
-            SidebarTab::Chats => Some(
-                v_flex()
-                    .flex_none()
-                    .child(
-                        page_header(&self.tab.title())
-                            .child(self.chat_list_menu_button(cx))
-                            .child(self.filter_toggle_button(cx))
-                            .child(self.new_chat_button(cx)),
-                    )
-                    .child(self.filter_bar(cx)),
-            ),
+            SidebarTab::Chats => {
+                let title = if combined {
+                    tr("sidebar.chats_and_channels")
+                } else {
+                    self.tab.title().to_owned()
+                };
+                let mut row = page_header(&title)
+                    .child(self.chat_list_menu_button(cx))
+                    .child(self.filter_toggle_button(cx))
+                    .child(self.new_chat_button(cx));
+                if combined {
+                    row = row.child(self.new_channel_items_button(cx));
+                }
+                Some(
+                    v_flex()
+                        .flex_none()
+                        .child(row)
+                        .child(self.filter_bar(cx)),
+                )
+            }
             SidebarTab::Channels => Some(
                 v_flex()
                     .flex_none()

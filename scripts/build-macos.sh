@@ -154,8 +154,39 @@ else
   codesign --verify --deep --strict --verbose=2 "$app"
 fi
 
-# ditto keeps the bundle intact (plain zip would not); the result is the .app release asset.
+# Write an install helper that strips the macOS quarantine xattr, which
+# Gatekeeper adds to anything downloaded from the internet.
+installScript="$outputDirectory/install-rusty-teams.sh"
+cat > "$installScript" <<'SCRIPT'
+#!/usr/bin/env bash
+# Run once after downloading: removes the macOS Gatekeeper quarantine flag so
+# you can open Rusty Teams.app without an "unverified developer" block.
+# Optional: pass --install to also copy the app to /Applications.
+set -euo pipefail
+dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+app="$dir/Rusty Teams.app"
+if [ ! -d "$app" ]; then
+  echo "error: 'Rusty Teams.app' not found next to this script" >&2
+  exit 1
+fi
+echo "Removing quarantine from Rusty Teams.app …"
+xattr -dr com.apple.quarantine "$app" 2>/dev/null || true
+if [ "${1:-}" = "--install" ]; then
+  dest=/Applications
+  [ -w "$dest" ] || dest="$HOME/Applications"
+  mkdir -p "$dest"
+  rm -rf "$dest/Rusty Teams.app"
+  cp -R "$app" "$dest/"
+  echo "Installed to $dest/Rusty Teams.app"
+else
+  echo "Done. Double-click Rusty Teams.app to open, or re-run with --install to copy to /Applications."
+fi
+SCRIPT
+chmod +x "$installScript"
+# ditto keeps the bundle intact (plain zip would not); then add the helper.
 ditto -c -k --keepParent "$app" "$outputDirectory/teams-macos.zip"
+(cd "$outputDirectory" && zip -g teams-macos.zip install-rusty-teams.sh)
+rm "$installScript"
 
 if [ -n "${MACOS_CODESIGN_IDENTITY:-}" ] && [ -n "${MACOS_NOTARY_PROFILE:-}" ]; then
   echo "notarize with profile $MACOS_NOTARY_PROFILE"
@@ -163,8 +194,28 @@ if [ -n "${MACOS_CODESIGN_IDENTITY:-}" ] && [ -n "${MACOS_NOTARY_PROFILE:-}" ]; 
     --keychain-profile "$MACOS_NOTARY_PROFILE" \
     --wait
   xcrun stapler staple "$app"
-  # Re-zip after staple so the published .app zip carries the ticket.
+  # Re-zip after staple so the published .app zip carries the notarization ticket.
+  # Regenerate the install helper and include it again.
+  cat > "$installScript" <<'SCRIPT'
+#!/usr/bin/env bash
+# Notarized build: Gatekeeper should accept it without xattr, but this script
+# can still remove quarantine if needed. Pass --install to copy to /Applications.
+set -euo pipefail
+dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+app="$dir/Rusty Teams.app"
+[ -d "$app" ] || { echo "error: 'Rusty Teams.app' not found"; exit 1; }
+xattr -dr com.apple.quarantine "$app" 2>/dev/null || true
+if [ "${1:-}" = "--install" ]; then
+  dest=/Applications; [ -w "$dest" ] || dest="$HOME/Applications"
+  mkdir -p "$dest"; rm -rf "$dest/Rusty Teams.app"; cp -R "$app" "$dest/"
+  echo "Installed to $dest/Rusty Teams.app"
+else
+  echo "Done."; fi
+SCRIPT
+  chmod +x "$installScript"
   ditto -c -k --keepParent "$app" "$outputDirectory/teams-macos.zip"
+  (cd "$outputDirectory" && zip -g teams-macos.zip install-rusty-teams.sh)
+  rm "$installScript"
 fi
 
 file "$output"
