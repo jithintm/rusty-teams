@@ -10,6 +10,8 @@ use crate::theme;
 const MARKDOWN_DETAIL: &str = "Use mark-down language to define the structure and appearance of messages. Your formatting will take effect once you send your message. When this is on, the formatting options menu won't be visible.";
 const ACTIONS_DETAIL: &str = "Reactions and More options appear when you right click a message instead of when you point at it.";
 const RECEIPTS_DETAIL: &str = "Let people know when you've seen their messages and know when they've seen yours. Close and reopen any chat windows for the setting to take effect in those chats.";
+const THREAD_COLLAPSE_DETAIL: &str = "Hide all replies on channel post cards behind the reply count link. By default the last 3 replies are shown inline.";
+const OLDEST_FIRST_DETAIL: &str = "Show channel posts in chronological order (oldest activity first) instead of newest activity first.";
 
 pub fn render(app: &Entity<AppState>, cx: &App) -> Div {
     let state = app.read(cx);
@@ -17,8 +19,16 @@ pub fn render(app: &Entity<AppState>, cx: &App) -> Div {
     let settings = state.account_chat_settings();
     let markdown_mode = state.markdown_mode;
     let actions_on_right_click = state.actions_on_right_click;
-    let (section_app, markdown_app, receipts_app, actions_app) =
-        (app.clone(), app.clone(), app.clone(), app.clone());
+    let channel_thread_collapse = state.channel_thread_collapse;
+    let channel_oldest_first = state.channel_oldest_first;
+    let (section_app, markdown_app, receipts_app, actions_app, collapse_app, oldest_app) = (
+        app.clone(),
+        app.clone(),
+        app.clone(),
+        app.clone(),
+        app.clone(),
+        app.clone(),
+    );
     v_flex()
         .w_full()
         .child(caption("CHAT LIST"))
@@ -99,6 +109,35 @@ pub fn render(app: &Entity<AppState>, cx: &App) -> Div {
                         ChatSettingChange::ReadReceipts(!settings.read_receipts),
                         cx,
                     )
+                })
+            }),
+        )
+        .child(caption("CHANNELS"))
+        .child(
+            toggle_row(
+                "settings-channel-thread-collapse",
+                "Collapse all thread replies",
+                THREAD_COLLAPSE_DETAIL,
+                theme::text_muted(),
+                channel_thread_collapse,
+            )
+            .on_click(move |_, _, cx| {
+                collapse_app.update(cx, |state, cx| {
+                    state.set_channel_thread_collapse(!channel_thread_collapse, cx)
+                })
+            }),
+        )
+        .child(
+            toggle_row(
+                "settings-channel-oldest-first",
+                "Show posts oldest first",
+                OLDEST_FIRST_DETAIL,
+                theme::text_muted(),
+                channel_oldest_first,
+            )
+            .on_click(move |_, _, cx| {
+                oldest_app.update(cx, |state, cx| {
+                    state.set_channel_oldest_first(!channel_oldest_first, cx)
                 })
             }),
         )
