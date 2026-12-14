@@ -21,11 +21,18 @@ fn main() {
     println!("cargo:rustc-env=TEAMS_BUILD_VERSION={commit}-{timestamp}");
     println!("cargo:rerun-if-env-changed=GITHUB_REF_NAME");
     println!("cargo:rerun-if-env-changed=GITHUB_REF_TYPE");
+    println!("cargo:rerun-if-env-changed=TEAMS_RELEASE_TAG");
     println!("cargo:rerun-if-env-changed=TEAMS_RELEASE_PUBLIC_KEY");
-    let release_tag = std::env::var("GITHUB_REF_NAME")
+    // Local builds pass TEAMS_RELEASE_TAG directly; CI uses GITHUB_REF_NAME + GITHUB_REF_TYPE.
+    let release_tag = std::env::var("TEAMS_RELEASE_TAG")
         .ok()
-        .filter(|_| std::env::var("GITHUB_REF_TYPE").as_deref() == Ok("tag"))
-        .filter(|tag| tag.starts_with('v'));
+        .filter(|tag| !tag.is_empty())
+        .or_else(|| {
+            std::env::var("GITHUB_REF_NAME")
+                .ok()
+                .filter(|_| std::env::var("GITHUB_REF_TYPE").as_deref() == Ok("tag"))
+                .filter(|tag| tag.starts_with('v'))
+        });
     if let Some(tag) = release_tag {
         println!("cargo:rustc-env=TEAMS_RELEASE_TAG={tag}");
     }
