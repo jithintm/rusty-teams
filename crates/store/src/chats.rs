@@ -46,7 +46,7 @@ impl Store {
                         OR COALESCE(MAX(chats.last_read_at, excluded.last_read_at), chats.last_read_at, excluded.last_read_at) IS NULL
                         OR excluded.last_message_at > COALESCE(MAX(chats.last_read_at, excluded.last_read_at), chats.last_read_at, excluded.last_read_at)
                     ) END,
-                    last_message_preview = CASE WHEN ?13 OR excluded.preview_at < chats.preview_at THEN chats.last_message_preview ELSE excluded.last_message_preview END,
+                    last_message_preview = CASE WHEN (?13 AND chats.last_message_preview IS NOT NULL) OR excluded.preview_at < chats.preview_at THEN chats.last_message_preview ELSE excluded.last_message_preview END,
                     last_message_sender_id = CASE WHEN ?13 OR excluded.preview_at < chats.preview_at THEN chats.last_message_sender_id ELSE excluded.last_message_sender_id END,
                     last_message_sender_name = CASE WHEN ?13 OR excluded.preview_at < chats.preview_at THEN chats.last_message_sender_name ELSE excluded.last_message_sender_name END,
                     last_message_deleted = CASE WHEN ?13 OR excluded.preview_at < chats.preview_at THEN chats.last_message_deleted ELSE excluded.last_message_deleted END,

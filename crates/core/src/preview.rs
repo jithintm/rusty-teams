@@ -272,16 +272,19 @@ impl OwnedPreview {
         } else {
             detail.and_then(system_event_preview).map(str::to_owned)
         };
-        // Fall back to a label when attachment content couldn't be extracted,
-        // so the chat list always shows something for card messages.
+        // Graph lastMessagePreview omits adaptive-card payload, so text is None
+        // for card-only messages. Keep attachments_only=true so the store SQL
+        // preserves any richer preview already extracted from a full message
+        // fetch; set text to CARD_PREVIEW so the SQL can use it as a fallback
+        // when no stored preview exists yet (see upsert_chats in store/chats.rs).
         let attachments_only = text.is_none()
             && html
                 .as_deref()
                 .is_some_and(|html| html.contains("<attachment"));
-        let (text, attachments_only) = if attachments_only {
-            (Some(CARD_PREVIEW.to_owned()), false)
+        let text = if attachments_only {
+            Some(CARD_PREVIEW.to_owned())
         } else {
-            (text, attachments_only)
+            text
         };
         let sender = message.from.as_ref().filter(|_| regular);
         OwnedPreview {
@@ -502,7 +505,7 @@ mod tests {
     }
 
     #[test]
-    fn graph_attachment_only_bodies_keep_the_stored_line() {
+    fn graph_attachment_only_bodies_show_a_card_label() {
         let preview = |content: &str| {
             OwnedPreview::from_graph(&graph_message(serde_json::json!({
                 "id": "1",
@@ -511,8 +514,11 @@ mod tests {
             })))
         };
         let card = preview(r#"<attachment id="1792149081221"></attachment>"#);
+        // attachments_only stays true so the store preserves a richer existing
+        // preview; text is CARD_PREVIEW so the store can use it as a fallback
+        // when no preview is stored yet.
         assert!(card.attachments_only);
-        assert_eq!(card.text, None);
+        assert_eq!(card.text.as_deref(), Some(CARD_PREVIEW));
         assert!(!preview("<p>hi</p>").attachments_only);
     }
 
