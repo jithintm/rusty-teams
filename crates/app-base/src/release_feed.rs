@@ -19,7 +19,7 @@ use crate::updater::UpdatePaths;
 pub const FIRST_CHECK_DELAY: Duration = Duration::from_secs(60);
 pub const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
 const RELEASES_URL: &str =
-    "https://api.github.com/repos/danieldaeschle/rusty-teams/releases?per_page=10";
+    "https://api.github.com/repos/jithintm/rusty-teams/releases?per_page=10";
 /// The release asset this platform installs, and the magic bytes it must start with.
 #[cfg(test)]
 fn asset_suffix_for(os: &str, arch: &str) -> &'static str {
@@ -41,11 +41,14 @@ const EXECUTABLE_MAGIC: &[u8] = b"MZ";
 const ASSET_SUFFIX: &str = "-linux-amd64";
 #[cfg(target_os = "linux")]
 const EXECUTABLE_MAGIC: &[u8] = b"\x7fELF";
-/// macOS and any other target still compile. The suffix matches no release asset,
-/// so the feed stays idle. macOS updates by replacing the `.app`, not a Mach-O in place.
-#[cfg(not(any(windows, target_os = "linux")))]
+/// macOS delivers a `.app` bundle zip. Other unsupported targets keep a no-op suffix.
+#[cfg(target_os = "macos")]
+const ASSET_SUFFIX: &str = "teams-macos.zip";
+#[cfg(target_os = "macos")]
+const EXECUTABLE_MAGIC: &[u8] = b"PK\x03\x04"; // ZIP local-file header
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 const ASSET_SUFFIX: &str = "-unsupported";
-#[cfg(not(any(windows, target_os = "linux")))]
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 const EXECUTABLE_MAGIC: &[u8] = b"\0unsupported";
 const PARTIAL_SUFFIX: &str = ".partial";
 const DOWNLOAD_CHUNK: usize = 64 * 1024;
@@ -135,7 +138,7 @@ pub fn is_newer(tag: &str, running_tag: &str) -> bool {
     )
 }
 
-const RELEASE_PAGE: &str = "https://github.com/danieldaeschle/rusty-teams/releases/tag/";
+const RELEASE_PAGE: &str = "https://github.com/jithintm/rusty-teams/releases/tag/";
 
 /// The GitHub page for one tag. Installs that must not replace themselves open this.
 pub fn release_page_url(tag: &str) -> String {
@@ -402,6 +405,32 @@ pub fn fetch_update(
         let (bytes, signature) = download_verified(&client, &update, None).await?;
         stage(&paths, &update.tag, &bytes, signature.as_deref())?;
         Ok(Some(update.tag))
+    })
+}
+
+/// Downloads the macOS `.app` zip for `update` without requiring a release signature.
+/// This is used by the macOS in-app updater where the build has no signing key.
+/// Basic integrity: size and ZIP magic bytes are still checked.
+#[cfg(target_os = "macos")]
+pub fn download_macos_zip(
+    update: AvailableUpdate,
+    progress: std::sync::Arc<std::sync::atomic::AtomicU64>,
+    cx: &App,
+) -> gpui_kit::Task<Result<Vec<u8>, String>> {
+    let client = cx.http_client();
+    cx.background_executor().spawn(async move {
+        let bytes = get(&client, &update.asset.browser_download_url, Some(&progress)).await?;
+        if bytes.len() as u64 != update.asset.size {
+            return Err(format!(
+                "downloaded {} bytes but expected {}",
+                bytes.len(),
+                update.asset.size
+            ));
+        }
+        if !bytes.starts_with(EXECUTABLE_MAGIC) {
+            return Err("download is not a zip file".to_owned());
+        }
+        Ok(bytes)
     })
 }
 

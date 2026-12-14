@@ -1,7 +1,8 @@
 //! Release check for every install kind. A Linux copy under `~/.local` asks, then
-//! downloads and swaps. Windows downloads quietly from the shell poll. Every other
-//! release build opens the release page and leaves the binary in place. Flatpak and
-//! a build without a release tag stay quiet. Settings > General uses `updates.enabled`.
+//! downloads and swaps. macOS replaces the `.app` bundle in place. Windows downloads
+//! quietly from the shell poll. Every other release build opens the release page and
+//! leaves the binary in place. Flatpak and a build without a release tag stay quiet.
+//! Settings > General uses `updates.enabled`.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -45,6 +46,12 @@ struct LinuxUpdates {
     /// "Not now" holds for this run only; the next start asks again.
     declined: Option<String>,
 }
+
+/// Downloaded zip bytes waiting for the user to click "Restart and install" on macOS.
+#[cfg(target_os = "macos")]
+struct MacOsStagedZip(Vec<u8>);
+#[cfg(target_os = "macos")]
+impl Global for MacOsStagedZip {}
 
 impl Global for LinuxUpdates {}
 
@@ -96,14 +103,22 @@ pub fn checks_releases() -> bool {
     app_base::version::release_tag().is_some()
 }
 
-/// Linux under `~/.local` replaces itself after the user agrees. Windows does that
-/// quietly from the shell poll, so this module does not download there.
+/// Linux under `~/.local` replaces itself after the user agrees. macOS replaces
+/// the `.app` bundle. Windows downloads quietly from the shell poll (not here).
 fn installed_release() -> Option<&'static str> {
     #[cfg(target_os = "linux")]
     {
         crate::linux_install::updatable_release()
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(target_os = "macos")]
+    {
+        if crate::macos_update::is_in_bundle() {
+            app_base::version::release_tag()
+        } else {
+            None
+        }
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
     {
         None
     }
@@ -195,18 +210,25 @@ pub fn check(manual: bool, cx: &mut App) {
     if !checks_releases() {
         return;
     }
-    if !app_base::release_signature::required() {
-        check_notice(manual, cx);
-        return;
-    }
     if cfg!(windows) {
         check_windows(manual, cx);
         return;
     }
     let Some(running_tag) = installed_release() else {
-        check_notice(manual, cx);
+        // No updatable installation found — fall back to opening the release page.
+        if !app_base::release_signature::required() {
+            check_notice(manual, cx);
+        }
         return;
     };
+    // On macOS, `installed_release()` succeeds when inside a `.app` bundle;
+    // signatures are not required, so we proceed to find_update / download.
+    if app_base::release_signature::required() {
+        // Linux path: requires signed asset.
+    } else if cfg!(not(target_os = "macos")) {
+        check_notice(manual, cx);
+        return;
+    }
     ensure_state(cx);
     match stage(cx) {
         Stage::Downloading { .. } | Stage::Ready(_) => {
@@ -326,9 +348,52 @@ fn show_when_window_is_open(cx: &mut App) {
 }
 
 fn download(update: AvailableUpdate, cx: &mut App) {
-    let Some(paths) = updater::current_paths() else {
+    #[cfg(target_os = "macos")]
+    {
+        download_macos(update, cx);
         return;
-    };
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let Some(paths) = updater::current_paths() else {
+            return;
+        };
+        let progress = Arc::new(AtomicU64::new(0));
+        set_stage(
+            Stage::Downloading {
+                update: update.clone(),
+                progress: progress.clone(),
+            },
+            cx,
+        );
+        let tag = update.tag.clone();
+        let task = release_feed::download_update(update, paths, progress, cx);
+        cx.spawn(async move |cx| {
+            let redraw = cx.spawn(async move |cx| {
+                loop {
+                    cx.background_executor().timer(PROGRESS_REDRAW).await;
+                    cx.update(|cx| cx.refresh_windows());
+                }
+            });
+            let result = task.await;
+            drop(redraw);
+            cx.update(|cx| {
+                match result {
+                    Ok(()) => set_stage(Stage::Ready(tag), cx),
+                    Err(error) => {
+                        log::warn!("update download failed: {error}");
+                        set_stage(Stage::Failed(error), cx);
+                    }
+                }
+                open_dialog(cx);
+            });
+        })
+        .detach();
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn download_macos(update: AvailableUpdate, cx: &mut App) {
     let progress = Arc::new(AtomicU64::new(0));
     set_stage(
         Stage::Downloading {
@@ -338,7 +403,7 @@ fn download(update: AvailableUpdate, cx: &mut App) {
         cx,
     );
     let tag = update.tag.clone();
-    let task = release_feed::download_update(update, paths, progress, cx);
+    let task = release_feed::download_macos_zip(update, progress, cx);
     cx.spawn(async move |cx| {
         let redraw = cx.spawn(async move |cx| {
             loop {
@@ -350,9 +415,12 @@ fn download(update: AvailableUpdate, cx: &mut App) {
         drop(redraw);
         cx.update(|cx| {
             match result {
-                Ok(()) => set_stage(Stage::Ready(tag), cx),
+                Ok(bytes) => {
+                    cx.set_global(MacOsStagedZip(bytes));
+                    set_stage(Stage::Ready(tag), cx);
+                }
                 Err(error) => {
-                    log::warn!("update download failed: {error}");
+                    log::warn!("macOS update download failed: {error}");
                     set_stage(Stage::Failed(error), cx);
                 }
             }
@@ -363,11 +431,44 @@ fn download(update: AvailableUpdate, cx: &mut App) {
 }
 
 fn restart(cx: &mut App) {
-    let Some(paths) = updater::current_paths() else {
+    #[cfg(target_os = "macos")]
+    {
+        restart_macos(cx);
+        return;
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let Some(paths) = updater::current_paths() else {
+            return;
+        };
+        match updater::install_and_relaunch(&paths) {
+            Ok(()) => cx.quit(),
+            Err(error) => set_stage(Stage::Failed(error), cx),
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn restart_macos(cx: &mut App) {
+    let Some(app_path) = crate::macos_update::app_bundle_path() else {
+        set_stage(
+            Stage::Failed("not running from a .app bundle".to_owned()),
+            cx,
+        );
         return;
     };
-    match updater::install_and_relaunch(&paths) {
-        Ok(()) => cx.quit(),
+    let Some(zip_bytes) = cx.try_global::<MacOsStagedZip>().map(|s| s.0.clone()) else {
+        set_stage(
+            Stage::Failed("update zip not staged; try downloading again".to_owned()),
+            cx,
+        );
+        return;
+    };
+    match crate::macos_update::install(&zip_bytes, &app_path) {
+        Ok(()) => match crate::macos_update::relaunch(&app_path) {
+            Ok(()) => cx.quit(),
+            Err(error) => set_stage(Stage::Failed(error), cx),
+        },
         Err(error) => set_stage(Stage::Failed(error), cx),
     }
 }
