@@ -14,6 +14,7 @@ const META_ACTIONS_ON_RIGHT_CLICK: &str = "chat.message_actions_on_right_click";
 const META_CHANNEL_POST_ORDER: &str = "chat.channel_post_order";
 const META_LINEAR_LAYOUT: &str = "chat.linear_layout";
 const META_COMBINED_CHATS_CHANNELS: &str = "sidebar.combined_chats_channels";
+const META_CHAT_SORT_ORDER: &str = "sidebar.chat_sort_order";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum ChannelPostOrder {
@@ -74,6 +75,18 @@ pub fn stored_combined_chats_channels(store: &Store) -> bool {
         == Some("true")
 }
 
+pub fn stored_chat_sort_order(store: &Store) -> crate::sidebar_model::SortOrder {
+    match store
+        .meta(META_CHAT_SORT_ORDER)
+        .ok()
+        .flatten()
+        .as_deref()
+    {
+        Some("name") => crate::sidebar_model::SortOrder::Name,
+        _ => crate::sidebar_model::SortOrder::Recent,
+    }
+}
+
 impl AppState {
     pub fn set_linear_layout(&mut self, enabled: bool, cx: &mut Context<Self>) {
         self.linear_layout = enabled;
@@ -90,6 +103,26 @@ impl AppState {
         let _ = self.store.set_meta(
             META_COMBINED_CHATS_CHANNELS,
             if enabled { "true" } else { "false" },
+        );
+        cx.emit(AppEvent::ChatSettings);
+        cx.notify();
+    }
+
+    pub fn set_chat_sort_order(
+        &mut self,
+        order: crate::sidebar_model::SortOrder,
+        cx: &mut Context<Self>,
+    ) {
+        if self.chat_sort_order == order {
+            return;
+        }
+        self.chat_sort_order = order;
+        let _ = self.store.set_meta(
+            META_CHAT_SORT_ORDER,
+            match order {
+                crate::sidebar_model::SortOrder::Name => "name",
+                crate::sidebar_model::SortOrder::Recent => "recent",
+            },
         );
         cx.emit(AppEvent::ChatSettings);
         cx.notify();

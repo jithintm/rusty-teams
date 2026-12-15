@@ -7,6 +7,7 @@ use super::rows::{Choice, caption, control_row, select, toggle_row};
 use crate::app_state::AppState;
 use crate::chat_settings_actions::ChannelPostOrder;
 use crate::i18n::tr;
+use crate::sidebar_model::SortOrder;
 use crate::theme;
 
 const CHANNEL_POST_ORDER: [Labeled<ChannelPostOrder>; 2] = [
@@ -23,6 +24,17 @@ const CHANNEL_POST_ORDER: [Labeled<ChannelPostOrder>; 2] = [
 const COMBINED_VIEW_DETAIL: &str =
     "Show chats and teams channels together in the same sidebar panel instead of on separate tabs.";
 
+const CHAT_SORT_ORDER: [Labeled<SortOrder>; 2] = [
+    Labeled {
+        label: "settings.chats.sort_recent",
+        value: SortOrder::Recent,
+    },
+    Labeled {
+        label: "settings.chats.sort_name",
+        value: SortOrder::Name,
+    },
+];
+
 pub fn render(app: &Entity<AppState>, cx: &App) -> Div {
     let state = app.read(cx);
     let muted_section = state.directory.section_settings.enabled(ChatSection::Muted);
@@ -31,7 +43,9 @@ pub fn render(app: &Entity<AppState>, cx: &App) -> Div {
     let actions_on_right_click = state.actions_on_right_click;
     let channel_post_order = state.channel_post_order;
     let combined_chats_channels = state.combined_chats_channels;
-    let (section_app, markdown_app, receipts_app, actions_app, combined_app) = (
+    let chat_sort_order = state.chat_sort_order;
+    let (section_app, markdown_app, receipts_app, actions_app, combined_app, sort_app) = (
+        app.clone(),
         app.clone(),
         app.clone(),
         app.clone(),
@@ -44,6 +58,15 @@ pub fn render(app: &Entity<AppState>, cx: &App) -> Div {
             let (app, value) = (app.clone(), option.value);
             Choice::new(tr(option.label), value == channel_post_order, move |cx| {
                 app.update(cx, |state, cx| state.set_channel_post_order(value, cx))
+            })
+        })
+        .collect();
+    let sort_order_choices = CHAT_SORT_ORDER
+        .iter()
+        .map(|option| {
+            let (app, value) = (sort_app.clone(), option.value);
+            Choice::new(tr(option.label), value == chat_sort_order, move |cx| {
+                app.update(cx, |state, cx| state.set_chat_sort_order(value, cx))
             })
         })
         .collect();
@@ -141,6 +164,16 @@ pub fn render(app: &Entity<AppState>, cx: &App) -> Div {
             }),
         )
         .child(caption("NAVIGATION"))
+        .child(control_row(
+            "Sort chat list by",
+            "Controls how chats and channels are ordered in the sidebar.",
+            select(
+                "settings-chat-sort-order",
+                label_of(&CHAT_SORT_ORDER, chat_sort_order),
+                false,
+                sort_order_choices,
+            ),
+        ))
         .child(
             toggle_row(
                 "settings-combined-chats-channels",

@@ -265,6 +265,7 @@ pub struct AppState {
     pub channel_post_order: crate::chat_settings_actions::ChannelPostOrder,
     pub combined_chats_channels: bool,
     pub linear_layout: bool,
+    pub chat_sort_order: crate::sidebar_model::SortOrder,
     pub demo_chat_desktop: HashMap<String, teams_core::DesktopNotifications>,
     pub call_share_motion: bool,
     pub call_share_standout: bool,
@@ -414,6 +415,7 @@ impl AppState {
         let combined_chats_channels =
             crate::chat_settings_actions::stored_combined_chats_channels(&store);
         let linear_layout = crate::chat_settings_actions::stored_linear_layout(&store);
+        let chat_sort_order = crate::chat_settings_actions::stored_chat_sort_order(&store);
         let calendar_prefs = crate::call::calendar_prefs::load_calendar_prefs(&store);
         let regional_prefs = crate::regional_format::load_regional_prefs(&store);
         let mut state = AppState {
@@ -521,6 +523,7 @@ impl AppState {
             channel_post_order,
             combined_chats_channels,
             linear_layout,
+            chat_sort_order,
             demo_chat_desktop: HashMap::new(),
             call_share_motion: false,
             call_share_standout: false,
