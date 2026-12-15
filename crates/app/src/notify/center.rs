@@ -1756,6 +1756,7 @@ impl NotificationCenter {
         self.main_window
             .update(cx, |_, window, _| window.activate_window())
             .ok();
+        cx.activate(true);
     }
 
     fn apply_app_icon(&mut self, icon: AppIcon, cx: &mut Context<Self>) {
