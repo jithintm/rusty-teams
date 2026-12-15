@@ -60,6 +60,13 @@ pub fn open_url_for_browser(cx: &mut App, browser: &ExternalBrowser, url: &str) 
         return;
     };
     let url = url.as_str();
+    // Only web URLs go to the chosen browser; other schemes (mailto:, tel:,
+    // msteams:, ms-word:, etc.) must stay with the system so they open the
+    // right native handler.
+    if !url.starts_with("https://") && !url.starts_with("http://") {
+        app_base::open_link::open_url(cx, url);
+        return;
+    }
     match browser {
         ExternalBrowser::System => app_base::open_link::open_url(cx, url),
         ExternalBrowser::Program(program) => {

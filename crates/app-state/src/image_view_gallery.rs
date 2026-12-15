@@ -59,7 +59,7 @@ pub fn viewer_time_label(row: &MessageRow, today: NaiveDate, offset: impl Into<Z
     let offset = offset.into();
     let label = format::post_time_label(row.created_at, today, offset);
     if offset.at(row.created_at).date_naive() == today {
-        format!("Today {label}")
+        app_base::ui_locale::tr_with("state.viewer.today_time", &[("time", &label)])
     } else {
         label
     }
@@ -157,8 +157,6 @@ mod tests {
             translation: TranslationContext::default(),
             skin_tone: 0,
             meeting: MeetingInfo::default(),
-            visible_replies: crate::rows::POST_VISIBLE_REPLIES,
-            oldest_first: false,
         }
     }
 

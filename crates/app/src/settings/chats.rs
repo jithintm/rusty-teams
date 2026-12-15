@@ -2,18 +2,26 @@ use gpui_kit::component::v_flex;
 use gpui_kit::*;
 use teams_core::{ChatSection, ChatSettingChange};
 
-use super::account::{DENSITY, ENTER_KEY, account_select};
-use super::rows::{caption, toggle_row};
+use super::account::{DENSITY, ENTER_KEY, Labeled, account_select, label_of};
+use super::rows::{Choice, caption, control_row, select, toggle_row};
 use crate::app_state::AppState;
+use crate::chat_settings_actions::ChannelPostOrder;
+use crate::i18n::tr;
 use crate::theme;
 
-const MARKDOWN_DETAIL: &str = "Use mark-down language to define the structure and appearance of messages. Your formatting will take effect once you send your message. When this is on, the formatting options menu won't be visible.";
-const ACTIONS_DETAIL: &str = "Reactions and More options appear when you right click a message instead of when you point at it.";
-const RECEIPTS_DETAIL: &str = "Let people know when you've seen their messages and know when they've seen yours. Close and reopen any chat windows for the setting to take effect in those chats.";
-const THREAD_COLLAPSE_DETAIL: &str = "Hide all replies on channel post cards behind the reply count link. By default the last 3 replies are shown inline.";
-const OLDEST_FIRST_DETAIL: &str = "Show channel posts in chronological order (oldest activity first) instead of newest activity first.";
-const COMBINED_VIEW_DETAIL: &str = "Show chats and teams channels together in the same sidebar panel instead of on separate tabs.";
-const LINEAR_LAYOUT_DETAIL: &str = "Show all messages on the left side with avatars and names, like a channel feed. By default your own messages appear on the right.";
+const CHANNEL_POST_ORDER: [Labeled<ChannelPostOrder>; 2] = [
+    Labeled {
+        label: "settings.chats.channel_newest_first",
+        value: ChannelPostOrder::NewestFirst,
+    },
+    Labeled {
+        label: "settings.chats.channel_oldest_first",
+        value: ChannelPostOrder::OldestFirst,
+    },
+];
+
+const COMBINED_VIEW_DETAIL: &str =
+    "Show chats and teams channels together in the same sidebar panel instead of on separate tabs.";
 
 pub fn render(app: &Entity<AppState>, cx: &App) -> Div {
     let state = app.read(cx);
@@ -21,28 +29,32 @@ pub fn render(app: &Entity<AppState>, cx: &App) -> Div {
     let settings = state.account_chat_settings();
     let markdown_mode = state.markdown_mode;
     let actions_on_right_click = state.actions_on_right_click;
-    let linear_layout = state.linear_layout;
-    let channel_thread_collapse = state.channel_thread_collapse;
-    let channel_oldest_first = state.channel_oldest_first;
+    let channel_post_order = state.channel_post_order;
     let combined_chats_channels = state.combined_chats_channels;
-    let (section_app, markdown_app, receipts_app, actions_app, linear_app, collapse_app, oldest_app, combined_app) = (
-        app.clone(),
-        app.clone(),
-        app.clone(),
+    let (section_app, markdown_app, receipts_app, actions_app, combined_app) = (
         app.clone(),
         app.clone(),
         app.clone(),
         app.clone(),
         app.clone(),
     );
+    let channel_order_choices = CHANNEL_POST_ORDER
+        .iter()
+        .map(|option| {
+            let (app, value) = (app.clone(), option.value);
+            Choice::new(tr(option.label), value == channel_post_order, move |cx| {
+                app.update(cx, |state, cx| state.set_channel_post_order(value, cx))
+            })
+        })
+        .collect();
     v_flex()
         .w_full()
-        .child(caption("CHAT LIST"))
+        .child(caption(tr("settings.caption.chat_list")))
         .child(
             toggle_row(
                 "settings-muted-section",
-                "Show muted items in their own section",
-                "Read from your Teams account",
+                tr("settings.chats.muted_section"),
+                tr("settings.chats.read_from_account"),
                 theme::text_muted(),
                 muted_section,
             )
@@ -52,24 +64,34 @@ pub fn render(app: &Entity<AppState>, cx: &App) -> Div {
                 })
             }),
         )
-        .child(caption("CHATS"))
+        .child(caption(tr("settings.caption.chats")))
         .child(account_select(
             app,
             (
                 "settings-message-density",
-                "Message density",
-                "Compact your chats and see more messages",
+                tr("settings.chats.density"),
+                tr("settings.chats.density_detail"),
             ),
             &DENSITY,
             settings.message_density,
             ChatSettingChange::MessageDensity,
         ))
+        .child(control_row(
+            tr("settings.chats.channel_posts"),
+            tr("settings.chats.channel_posts_detail"),
+            select(
+                "settings-channel-post-order",
+                label_of(&CHANNEL_POST_ORDER, channel_post_order),
+                false,
+                channel_order_choices,
+            ),
+        ))
         .child(account_select(
             app,
             (
                 "settings-enter-key",
-                "When writing a message, press Enter to",
-                "This setting doesn't apply when message formatting is active.",
+                tr("settings.chats.enter_to"),
+                tr("settings.chats.enter_detail"),
             ),
             &ENTER_KEY,
             settings.enter_key,
@@ -78,8 +100,8 @@ pub fn render(app: &Entity<AppState>, cx: &App) -> Div {
         .child(
             toggle_row(
                 "settings-markdown",
-                "Format messages using mark-down",
-                MARKDOWN_DETAIL,
+                tr("settings.chats.markdown"),
+                tr("settings.chats.markdown_detail"),
                 theme::text_muted(),
                 markdown_mode,
             )
@@ -90,8 +112,8 @@ pub fn render(app: &Entity<AppState>, cx: &App) -> Div {
         .child(
             toggle_row(
                 "settings-actions-on-right-click",
-                "Show message actions on right click",
-                ACTIONS_DETAIL,
+                tr("settings.chats.message_actions"),
+                tr("settings.chats.message_actions_detail"),
                 theme::text_muted(),
                 actions_on_right_click,
             )
@@ -103,23 +125,9 @@ pub fn render(app: &Entity<AppState>, cx: &App) -> Div {
         )
         .child(
             toggle_row(
-                "settings-linear-layout",
-                "Show all messages on the left",
-                LINEAR_LAYOUT_DETAIL,
-                theme::text_muted(),
-                linear_layout,
-            )
-            .on_click(move |_, _, cx| {
-                linear_app.update(cx, |state, cx| {
-                    state.set_linear_layout(!linear_layout, cx)
-                })
-            }),
-        )
-        .child(
-            toggle_row(
                 "settings-read-receipts",
-                "Read receipts",
-                RECEIPTS_DETAIL,
+                tr("settings.chats.read_receipts"),
+                tr("settings.chats.read_receipts_detail"),
                 theme::text_muted(),
                 settings.read_receipts,
             )
@@ -129,35 +137,6 @@ pub fn render(app: &Entity<AppState>, cx: &App) -> Div {
                         ChatSettingChange::ReadReceipts(!settings.read_receipts),
                         cx,
                     )
-                })
-            }),
-        )
-        .child(caption("CHANNELS"))
-        .child(
-            toggle_row(
-                "settings-channel-thread-collapse",
-                "Collapse all thread replies",
-                THREAD_COLLAPSE_DETAIL,
-                theme::text_muted(),
-                channel_thread_collapse,
-            )
-            .on_click(move |_, _, cx| {
-                collapse_app.update(cx, |state, cx| {
-                    state.set_channel_thread_collapse(!channel_thread_collapse, cx)
-                })
-            }),
-        )
-        .child(
-            toggle_row(
-                "settings-channel-oldest-first",
-                "Show posts oldest first",
-                OLDEST_FIRST_DETAIL,
-                theme::text_muted(),
-                channel_oldest_first,
-            )
-            .on_click(move |_, _, cx| {
-                oldest_app.update(cx, |state, cx| {
-                    state.set_channel_oldest_first(!channel_oldest_first, cx)
                 })
             }),
         )
