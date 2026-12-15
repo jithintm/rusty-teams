@@ -301,8 +301,14 @@ impl<R: Remote> SyncEngine<R> {
             self.refresh_chat_states().await;
         }
         let page = self.remote.chats_at(link).await?;
-        self.resolve_bot_partners(&page.items, &my_user_id).await;
-        self.store_external_people().await?;
+        let store_result = {
+            let ((), r) = tokio::join!(
+                self.resolve_bot_partners(&page.items, &my_user_id),
+                self.store_external_people()
+            );
+            r
+        };
+        store_result?;
         Ok((my_user_id, page))
     }
 
