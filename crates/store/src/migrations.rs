@@ -163,9 +163,19 @@ const MIGRATIONS: &[Migration] = &[
     },
     Migration {
         script: include_str!("migrations/0039_chat_desktop_notifications.sql"),
-        after: None,
+        after: Some(add_chat_desktop_notifications),
     },
 ];
+
+fn add_chat_desktop_notifications(tx: &Transaction<'_>) -> Result<()> {
+    let has_column: bool = tx
+        .prepare("SELECT 1 FROM pragma_table_info('chats') WHERE name = 'desktop_notifications'")?
+        .exists([])?;
+    if !has_column {
+        tx.execute_batch("ALTER TABLE chats ADD COLUMN desktop_notifications TEXT")?;
+    }
+    Ok(())
+}
 
 pub fn latest_version() -> i64 {
     MIGRATIONS.len() as i64
