@@ -9,7 +9,7 @@ use crate::store::{Store, json_ids};
 use crate::time::{from_millis, optional_from_millis, optional_to_millis, to_millis};
 
 const CHAT_COLUMNS: &str = "id, kind, title, member_summary, last_message_at, last_read_at, unread, \
-     last_message_preview, last_message_sender_id, last_message_sender_name, last_message_deleted, muted, preview_at, picture_url";
+     last_message_preview, last_message_sender_id, last_message_sender_name, last_message_deleted, muted, preview_at, picture_url, desktop_notifications";
 
 /// A listing older than the stored line: its line time is older, or it has a line it cannot read
 /// (no line time, not a kept line) and its last message is older than a known line (a line, a
@@ -356,6 +356,7 @@ fn chat_from_row(row: &Row<'_>) -> rusqlite::Result<ChatRecord> {
         muted: row.get(11)?,
         preview_at: optional_from_millis(row.get(12)?),
         picture_url: row.get(13)?,
+        desktop_notifications: row.get(14)?,
         picture_known: false,
         last_event_system: false,
         keeps_stored_preview: false,

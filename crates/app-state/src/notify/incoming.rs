@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use chrono::{DateTime, Utc};
+use chatsvc::chat_notifications::parse_desktop;
 use store::{ChannelNotifications, MessageRecord, Sidebar, Store};
 use teams_core::GroupMentionKind;
 
@@ -201,15 +202,19 @@ fn chat_signals(
     conversation_id: &str,
     my_user_id: Option<&str>,
 ) -> ChatSignals {
-    let meeting = sidebar
+    let entry = sidebar
         .chats
         .iter()
-        .any(|chat| chat.id == conversation_id && chat.kind.eq_ignore_ascii_case("meeting"));
+        .find(|chat| chat.id == conversation_id);
+    let meeting = entry.is_some_and(|chat| chat.kind.eq_ignore_ascii_case("meeting"));
     let participated = meeting && took_part(store, conversation_id, my_user_id);
+    let desktop = entry
+        .map(|chat| parse_desktop(chat.desktop_notifications.as_deref()))
+        .unwrap_or_default();
     ChatSignals {
         meeting,
         participated,
-        ..ChatSignals::default()
+        desktop,
     }
 }
 
@@ -421,6 +426,19 @@ mod tests {
             call_event_json: None,
             importance: Default::default(),
         }
+    }
+
+    #[test]
+    fn chat_desktop_notifications_read_from_sidebar() {
+        use teams_core::DesktopNotifications;
+        let mut off = sidebar();
+        off.chats[1].desktop_notifications = Some(r#"{"dskNotif":"Off"}"#.to_owned());
+        let message = record("group", "u1", Utc::now(), "hi");
+        let store = Store::open_in_memory().unwrap();
+        let build =
+            |sidebar: &Sidebar| build_incoming(&message, &store, sidebar, Some("me")).unwrap();
+        assert_eq!(build(&off).chat.desktop, DesktopNotifications::Off);
+        assert_eq!(build(&sidebar()).chat.desktop, DesktopNotifications::MatchAllChats);
     }
 
     #[test]

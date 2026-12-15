@@ -32,6 +32,7 @@ pub struct ChatRecord {
     pub last_read_at: Option<DateTime<Utc>>,
     pub unread: bool,
     pub muted: bool,
+    pub desktop_notifications: Option<String>,
     pub members: Vec<MemberRecord>,
     pub last_message_preview: Option<String>,
     pub last_message_sender_id: Option<String>,

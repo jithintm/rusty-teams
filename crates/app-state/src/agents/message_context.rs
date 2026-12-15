@@ -226,6 +226,7 @@ mod tests {
             without_last_message: false,
             picture_url: None,
             picture_known: false,
+            desktop_notifications: None,
         });
         state
     }
