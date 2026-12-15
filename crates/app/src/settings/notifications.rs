@@ -71,6 +71,13 @@ const HIDE_IN_CALLS: Toggle = Toggle {
     field: |settings| &mut settings.mute_in_calls,
 };
 
+const HIDE_DURING_SHARE: Toggle = Toggle {
+    id: "settings-hide-during-share",
+    title_key: "settings.notifications.hide_during_share",
+    detail_key: Some("settings.notifications.hide_during_share_detail"),
+    field: |settings| &mut settings.mute_during_share,
+};
+
 pub fn render(center: &Entity<NotificationCenter>, app: &Entity<AppState>, cx: &App) -> Div {
     let account = app.read(cx).account_chat_settings().notifications;
     let mut current = center.read(cx).settings().clone();
@@ -85,6 +92,7 @@ pub fn render(center: &Entity<NotificationCenter>, app: &Entity<AppState>, cx: &
     let urgent_sound = toggle(&URGENT_SOUND);
     let call_sounds: Vec<Stateful<Div>> = CALL_SOUNDS.iter().map(&mut toggle).collect();
     let hide_in_calls = toggle(&HIDE_IN_CALLS);
+    let hide_during_share = toggle(&HIDE_DURING_SHARE);
     let test_center = center.clone();
     v_flex()
         .w_full()
@@ -232,6 +240,7 @@ pub fn render(center: &Entity<NotificationCenter>, app: &Entity<AppState>, cx: &
             ChatSettingChange::MeetingChats,
         ))
         .child(hide_in_calls)
+        .child(hide_during_share)
         .child(caption(tr("settings.caption.people")))
         .child(control_row(
             manage_status_notifications(),

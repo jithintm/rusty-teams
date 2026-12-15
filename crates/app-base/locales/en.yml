@@ -262,6 +262,8 @@ settings:
     busy_sounds: "Play sounds when I'm busy or in a meeting"
     hide_in_calls: Hide notifications during calls and meetings
     hide_in_calls_detail: No message toasts while a call is active
+    hide_during_share: Mute notifications while sharing your screen
+    hide_during_share_detail: No message toasts while screen sharing is active
     position: Position on the screen
     position_detail: Corner of the main screen
     test: Test notification

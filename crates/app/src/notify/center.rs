@@ -538,6 +538,10 @@ impl NotificationCenter {
             _ => false,
         };
         let in_call = in_call(server_in_call, state.call.as_ref().map(|call| &call.model));
+        let sharing_screen = state
+            .call
+            .as_ref()
+            .is_some_and(|call| call.model.local_share_source.is_some());
         let paused = state.notifications_paused(chrono::Utc::now());
         Environment {
             chat_in_foreground: selected && self.main_window_active(cx),
@@ -546,6 +550,7 @@ impl NotificationCenter {
             paused,
             own_busy,
             in_call,
+            sharing_screen,
         }
     }
 

@@ -57,6 +57,10 @@ fn serialize(settings: &Settings) -> String {
             "mute_in_calls".to_owned(),
             settings.mute_in_calls.to_string(),
         ),
+        (
+            "mute_during_share".to_owned(),
+            settings.mute_during_share.to_string(),
+        ),
     ]
     .into_iter()
     .chain(ringtones)
@@ -85,6 +89,7 @@ fn parse(text: &str) -> Settings {
             "show_in_tray" => settings.show_in_tray = flag,
             "close_to_tray" => settings.close_to_tray = flag,
             "mute_in_calls" => settings.mute_in_calls = flag,
+            "mute_during_share" => settings.mute_during_share = flag,
             _ => set_ringtone(&mut sounds.ringtones, key, value),
         }
     }
@@ -120,6 +125,7 @@ mod tests {
             show_in_tray: false,
             close_to_tray: false,
             mute_in_calls: true,
+            mute_during_share: false,
             sounds: SoundSettings {
                 notification_sound: false,
                 notification_sound_type: AlertSound::Ping,

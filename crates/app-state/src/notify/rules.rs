@@ -79,6 +79,7 @@ pub struct Settings {
     pub show_in_tray: bool,
     pub close_to_tray: bool,
     pub mute_in_calls: bool,
+    pub mute_during_share: bool,
     pub sounds: SoundSettings,
 }
 
@@ -91,6 +92,7 @@ impl Default for Settings {
             show_in_tray: true,
             close_to_tray: true,
             mute_in_calls: false,
+            mute_during_share: true,
             sounds: SoundSettings::default(),
         }
     }
@@ -162,6 +164,7 @@ pub struct Environment {
     pub paused: bool,
     pub own_busy: bool,
     pub in_call: bool,
+    pub sharing_screen: bool,
 }
 
 impl Environment {
@@ -295,6 +298,7 @@ pub fn decide(settings: &Settings, incoming: &Incoming, environment: Environment
         || (environment.own_do_not_disturb && !urgent)
         || environment.paused
         || (settings.mute_in_calls && environment.in_call)
+        || (settings.mute_during_share && environment.sharing_screen)
         || (!urgent && !account_toasts(&settings.account, incoming));
     if suppressed {
         return SILENT;
@@ -318,7 +322,8 @@ pub fn decide_proposal(
         || environment.system_quiet
         || environment.own_do_not_disturb
         || environment.paused
-        || (settings.mute_in_calls && environment.in_call);
+        || (settings.mute_in_calls && environment.in_call)
+        || (settings.mute_during_share && environment.sharing_screen);
     if suppressed {
         return SILENT;
     }
