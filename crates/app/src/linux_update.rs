@@ -457,6 +457,19 @@ fn restart_macos(cx: &mut App) {
         );
         return;
     };
+    // macOS App Translocation: Gatekeeper runs the app from a random read-only
+    // mount when the .app still has a quarantine xattr and lives outside
+    // /Applications/. rename() on that mount fails with EROFS. Detect it
+    // early and give the user a clear action to take.
+    if app_path.to_string_lossy().contains("/AppTranslocation/") {
+        set_stage(
+            Stage::Failed(
+                "move Rusty Teams to /Applications/ first, then relaunch to update".to_owned(),
+            ),
+            cx,
+        );
+        return;
+    }
     let Some(zip_bytes) = cx.try_global::<MacOsStagedZip>().map(|s| s.0.clone()) else {
         set_stage(
             Stage::Failed("update zip not staged; try downloading again".to_owned()),
@@ -467,9 +480,15 @@ fn restart_macos(cx: &mut App) {
     match crate::macos_update::install(&zip_bytes, &app_path) {
         Ok(()) => match crate::macos_update::relaunch(&app_path) {
             Ok(()) => cx.quit(),
-            Err(error) => set_stage(Stage::Failed(error), cx),
+            Err(error) => {
+                log::warn!("macOS update relaunch failed: {error}");
+                set_stage(Stage::Failed(error), cx);
+            }
         },
-        Err(error) => set_stage(Stage::Failed(error), cx),
+        Err(error) => {
+            log::warn!("macOS update install failed: {error}");
+            set_stage(Stage::Failed(error), cx);
+        }
     }
 }
 
