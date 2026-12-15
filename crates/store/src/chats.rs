@@ -187,6 +187,35 @@ impl Store {
         Ok(())
     }
 
+    pub fn apply_desktop_notification_states(
+        &self,
+        states: &[(String, Option<String>)],
+    ) -> Result<()> {
+        let mut connection = self.lock()?;
+        let transaction = connection.transaction()?;
+        {
+            let mut update = transaction.prepare_cached(
+                "UPDATE chats SET desktop_notifications = ?2 WHERE id = ?1",
+            )?;
+            for (chat_id, settings) in states {
+                update.execute(params![chat_id, settings])?;
+            }
+        }
+        transaction.commit()?;
+        Ok(())
+    }
+
+    pub fn load_desktop_notification_states(&self) -> Result<HashMap<String, Option<String>>> {
+        let connection = self.lock()?;
+        let mut statement = connection.prepare_cached(
+            "SELECT id, desktop_notifications FROM chats WHERE desktop_notifications IS NOT NULL",
+        )?;
+        let rows = statement
+            .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(rows)
+    }
+
     /// Applies the preview when the message is at least as new as the line (a newer call keeps the
     /// line) or, without a line time, as the chat's last message. With `fill_unknown` it also fills a
     /// line never known (no line, no line time, not deleted) from an older message; only paths that

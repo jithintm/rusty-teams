@@ -263,17 +263,19 @@ impl FolderSource for ChatsvcFolderSource {
         Box::pin(async {
             let layout = self.pins.team_layout().await?;
             *self.group_ids.lock().unwrap() = group_ids_by_thread(&layout);
-            let unknown: Vec<String> = layout
+            // Fetch NSS for all channels: Teams web writes notification changes to NSS, not
+            // to the team layout, so the team layout value may be stale. NSS is authoritative
+            // when present; team layout is the fallback.
+            let all_channel_ids: Vec<String> = layout
                 .iter()
                 .flat_map(|team| &team.channels)
-                .filter(|channel| channel.notifications.is_none())
                 .map(|channel| channel.channel_id.clone())
                 .collect();
-            let fallback = if unknown.is_empty() {
+            let fallback = if all_channel_ids.is_empty() {
                 HashMap::new()
             } else {
                 self.channel_settings
-                    .fetch(&unknown)
+                    .fetch(&all_channel_ids)
                     .await
                     .unwrap_or_default()
             };
@@ -460,11 +462,12 @@ fn sort_teams_by_order(teams: &mut [TeamLayoutRecord], order: &[(String, i64)]) 
 
 fn resolve_notifications(
     channel: &chatsvc::ChannelLayout,
-    fallback: &HashMap<String, ChannelNotifications>,
+    nss: &HashMap<String, ChannelNotifications>,
 ) -> ChannelNotifications {
-    channel
-        .notifications
-        .or_else(|| fallback.get(&channel.channel_id).copied())
+    // NSS is the authoritative source (Teams web writes here); team layout is the fallback.
+    nss.get(&channel.channel_id)
+        .copied()
+        .or(channel.notifications)
         .unwrap_or_else(|| ChannelNotifications::from_followed(channel.followed))
 }
 
@@ -903,18 +906,21 @@ mod tests {
     }
 
     #[test]
-    fn channel_value_beats_the_notification_service_beats_the_followed_flag() {
+    fn notification_service_beats_channel_value_beats_the_followed_flag() {
         let off = level(ChannelNotificationLevel::Off, false);
         let banner = level(ChannelNotificationLevel::BannerAndFeed, true);
-        let fallback = HashMap::from([("19:a".to_owned(), banner)]);
+        // NSS result overrides whatever the team layout says (Teams web writes to NSS).
+        let nss = HashMap::from([("19:a".to_owned(), off)]);
         assert_eq!(
-            resolve_notifications(&channel(Some(off), true), &fallback),
+            resolve_notifications(&channel(Some(banner), true), &nss),
             off
         );
+        // Team layout used when NSS has no entry for the channel.
         assert_eq!(
-            resolve_notifications(&channel(None, false), &fallback),
+            resolve_notifications(&channel(Some(banner), false), &HashMap::new()),
             banner
         );
+        // Followed flag used when neither NSS nor team layout has a value.
         assert_eq!(
             resolve_notifications(&channel(None, true), &HashMap::new()),
             banner

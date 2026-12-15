@@ -117,7 +117,7 @@ impl<R: Remote> SyncEngine<R> {
         );
         self.apply_channel_read_states(states.as_deref(), &my_user_id, app_horizon_ms);
         self.apply_channel_mentions(states.as_deref(), mentions, &my_user_id, app_horizon_ms);
-        self.apply_muted_chats(states);
+        self.apply_chat_states(states);
         if full {
             if complete {
                 self.store.remove_chats_except(&kept_ids)?;
@@ -250,16 +250,39 @@ impl<R: Remote> SyncEngine<R> {
         }
     }
 
-    fn apply_muted_chats(&self, states: Option<Vec<ConversationState>>) {
+    fn apply_chat_states(&self, states: Option<Vec<ConversationState>>) {
         let Some(states) = states else {
             return;
         };
         let muted: Vec<(String, bool)> = states
-            .into_iter()
-            .map(|state| (state.id, state.muted))
+            .iter()
+            .map(|state| (state.id.clone(), state.muted))
             .collect();
         if let Err(error) = self.store.apply_muted_states(&muted) {
             self.report(format!("cannot refresh muted chats: {error}"));
+        }
+        let desktop: Vec<(String, Option<String>)> = states
+            .iter()
+            .map(|state| (state.id.clone(), state.notification_settings.clone()))
+            .collect();
+        if let Err(error) = self.store.apply_desktop_notification_states(&desktop) {
+            self.report(format!("cannot persist desktop notification states: {error}"));
+        }
+    }
+
+    pub fn seed_chat_states_from_store(&self) {
+        match self.store.load_desktop_notification_states() {
+            Ok(map) => {
+                let mut states = self.chat_states.lock().unwrap();
+                for (id, notification_settings) in map {
+                    states.entry(id.clone()).or_insert_with(|| ConversationState {
+                        id,
+                        notification_settings,
+                        ..ConversationState::default()
+                    });
+                }
+            }
+            Err(error) => self.report(format!("cannot seed chat states: {error}")),
         }
     }
 

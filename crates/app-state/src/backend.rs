@@ -419,6 +419,9 @@ async fn supervise(
         })
         .unwrap_or_else(build);
     let engine = Arc::new(engine);
+    // Pre-populate chat notification settings from SQLite before the realtime loop starts,
+    // so notifications that arrive before the first API refresh use persisted settings.
+    engine.seed_chat_states_from_store();
     let _ = events.send(BackendEvent::Engine(engine.clone()));
     let ring_events = events.clone();
     let launcher = CallLauncher::start(transport, ringable, move |event| {
