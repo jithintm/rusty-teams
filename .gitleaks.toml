@@ -1,0 +1,29 @@
+# gitleaks configuration for rusty-teams.
+# Suppress false positives from demo/test data; real secrets must never appear.
+
+title = "rusty-teams gitleaks config"
+
+[extend]
+# Inherit the official gitleaks ruleset.
+useDefault = true
+
+[[rules.allowlists]]
+# Demo and test data files contain fake IDs/tokens that look like secrets.
+paths = [
+    "crates/app-state/src/demo.rs",
+    "crates/app-call-model/src/demo.rs",
+    "crates/app-call-model/src/demo_scene.rs",
+]
+
+[[rules.allowlists]]
+# Test fixtures use hard-coded placeholder values.
+regexTarget = "line"
+regexes = [
+    # Placeholder UUIDs / IDs in test assertions
+    '''(?i)(test|fake|demo|placeholder|example|dummy)''',
+]
+paths = [
+    '''.*[/_]test[s]?[_/].*''',
+    '''.*_test\.rs''',
+    '''.*test_.*\.rs''',
+]
