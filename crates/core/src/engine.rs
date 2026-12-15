@@ -50,9 +50,9 @@ impl Default for SyncConfig {
     fn default() -> Self {
         SyncConfig {
             chat_limit: 200,
-            chat_page_size: 50,
-            page_size: MESSAGE_PAGE_SIZE,
-            open_limit: MESSAGE_PAGE_SIZE,
+            chat_page_size: 200,
+            page_size: 200,
+            open_limit: 200,
             max_catch_up_pages: 10,
             max_delta_pages: 20,
             teams_refresh_interval: Duration::hours(6),
