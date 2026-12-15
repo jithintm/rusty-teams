@@ -1516,7 +1516,7 @@ impl SidebarView {
         if has_older
             && wants_older_chats(
                 others_end,
-                top + height * 2.,
+                top + height * 3.,
                 top,
                 self.older_chats_trigger_top.get(),
                 loading_older,
